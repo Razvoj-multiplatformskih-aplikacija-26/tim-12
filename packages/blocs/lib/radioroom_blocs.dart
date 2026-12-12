@@ -11,6 +11,7 @@ export 'src/moderation/moderation_bloc.dart';
 export 'src/moderation/moderation_event.dart';
 export 'src/moderation/moderation_state.dart';
 export 'src/ports/proposal_repository.dart';
+export 'src/ports/offline_store.dart';
 export 'src/ports/room_snapshot.dart';
 export 'src/ports/server_rejected.dart';
 export 'src/auth/auth_bloc.dart';

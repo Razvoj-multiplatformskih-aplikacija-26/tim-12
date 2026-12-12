@@ -151,3 +151,23 @@ Server rute (`apps/server`, Relic 1.2.0): `GET /health`, `POST /auth/login|logou
 - Posle odbijanja klijent radi automatski reload (bez pritiska "Pokušaj ponovo"): odbrana pokazuje razlog + sveže stanje u jednom koraku.
 - Token stoji u bezbednom skladištu platforme (`flutter_secure_storage`), lozinka se nigde ne čuva; lažni repozitorijumi ostaju u repu za demo bez servera.
 - Odbačeno: zbir glasova umesto pojedinačnih u snimku sobe — menjao bi port Bloc-a, pa Bloc više ne bi bio isti nad lažnim podacima i nad serverom.
+
+## KT3: rad bez mreže
+
+### Izbor klijenta: mobilna aplikacija
+
+Bez mreže najduže stoji posao **slušaoca u mobilnoj aplikaciji**: telefon nosi na žurku, u prostor gde signal puca, i tamo predlaže pesme dok sluša. Taj posao bez veze mora da može: da vidi sobu i predloge (poslednje stanje), da napiše predlog pesme i da povuče svoj predlog — sve to će mreža proslediti serveru kad se vrati, bez gubitka. Isti podaci postoje na više uređaja (slušaoci u sobi, moderator u backoffice-u), a šta ko sme na njima odlučuje i dalje server po istim pravilima iz domena.
+
+Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz žičanu/zidnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema samo kaže da veze nema; ništa ne glumi.
+
+Iz istog razloga **glasanje namerno radi samo uz mrežu**: rok runde određuje server, a glas posle isteka runde se odbacuje — glasanje bez mreže "za svaki slučaj" bilo bi tiho izgubljeno ili, gore, važilo po satu telefona. Predlog i povlačenje smeju da kasne (ulaze u sledeću otvorenu rundu; povlačenje proverava server), glasanje ne sme.
+
+### Šta se čuva, gde i koliko unapred
+
+Lokalna baza je drift/SQLite u mobilnoj aplikaciji, iza porta `OfflineStore` u `packages/blocs` (drift implementacija `DriftOfflineStore`; zajednički paketi ostaju čisti Dart). Čuvaju se **poslednji odgovori servera** — lista soba i snimak sobe (`RoomSnapshotDto` kao JSON, atomski: soba + tekuća runda + predlozi + glasovi tekuće runde) — i **trajni red operacija** bez mreže. Oblik keša je ogledalo ugovora, pa ga prevodi isti `packages/mapping` koji koriste i klijent i server; normalizacija u relacione tabele je odbačena jer bi isti prevod postojao na dva mesta. Unapred se čuva tačno jedan snimak po sobi: onaj koji ekran ionako crta — bez mreže se vidi poslednje poznato stanje, uz vreme osvežavanja i razlog kad osvežavanje padne.
+
+### Odjava i isticanje prijave
+
+Podaci prijave (keš) se na odjavi brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
+
+Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša i ožičenje idu u `kt3/cache`, red i tačno-jednom u `kt3/outbox`, sukob u `kt3/conflict`.

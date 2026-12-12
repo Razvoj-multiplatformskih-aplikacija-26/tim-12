@@ -47,6 +47,11 @@ dependencies:
     path: ../../packages/api_client
   radioroom_ui:
     path: ../../packages/ui
+  # Prevod domen<->ugovor za kes lokalne baze (KT3): snimak se cuva kao
+  # JSON ogledalo serverovog odgovora, istim prevodom koji koriste i
+  # klijent i server.
+  radioroom_mapping:
+    path: ../../packages/mapping
   # Ugovor {code, data}: lažni repozitorijum njime pravi demo razlog
   # odbijanja (`ServerRejected`).
   radioroom_contract:
@@ -56,6 +61,11 @@ dependencies:
   url_launcher: ^6.3.1
   # Token u bezbednom skladistu platforme; lozinka se nikad ne cuva.
   flutter_secure_storage: ^9.2.4
+  drift: ^2.36.0
+  sqlite3_flutter_libs: ^0.6.0+eol
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  sqlite3: ^3.9.3
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +80,8 @@ dev_dependencies:
 
   # Pravi ikonice za platforme iz assets/icon/ (vidi tool/render_icon_test.dart).
   flutter_launcher_icons: ^0.14.4
+  drift_dev: ^2.36.0
+  build_runner: ^2.16.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
