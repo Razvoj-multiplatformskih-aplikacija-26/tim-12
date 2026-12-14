@@ -13,6 +13,8 @@ import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
+import '../shared/sync_failure_text.dart';
+
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key});
 
@@ -57,6 +59,24 @@ class _RoomsScreenState extends State<RoomsScreen> {
             appBar: AppBar(
               title: const Text('RadioRoom'),
               actions: [
+                // Stanje veze (KT3): lista soba moze biti iz kesa.
+                BlocSelector<RoomsBloc, RoomsState, SyncStatus?>(
+                  selector: (state) => switch (state) {
+                    RoomsLoaded(:final sync) => sync,
+                    _ => null,
+                  },
+                  builder: (_, sync) => sync == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Center(
+                            child: SyncIndicator(
+                              refreshedAt: sync.refreshedAt,
+                              failureText: syncFailureText(sync),
+                            ),
+                          ),
+                        ),
+                ),
                 // Odjava: brise token i vraca na prijavu (cuvar ruta).
                 IconButton(
                   tooltip: 'Odjavi se',

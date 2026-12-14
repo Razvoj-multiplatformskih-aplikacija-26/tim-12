@@ -8,6 +8,7 @@ import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
 import '../ports/room_snapshot.dart';
+import '../ports/sync_status.dart';
 
 sealed class ProposalListState extends Equatable {
   const ProposalListState();
@@ -27,13 +28,16 @@ final class ProposalsLoading extends ProposalListState {
 }
 
 /// Soba bez ijednog predloga — nosi snimak da bi prvi predlog mogao da se doda.
+///
+/// [sync] je ishod osvezavanja (KT3); bez lokalne baze je prazan.
 final class ProposalsEmpty extends ProposalListState {
-  const ProposalsEmpty(this.snapshot);
+  const ProposalsEmpty(this.snapshot, {this.sync = const SyncStatus()});
 
   final RoomSnapshot snapshot;
+  final SyncStatus sync;
 
   @override
-  List<Object?> get props => [snapshot];
+  List<Object?> get props => [snapshot, sync];
 }
 
 /// Podaci sobe.
@@ -47,21 +51,27 @@ final class ProposalsEmpty extends ProposalListState {
 /// [lastAdded] je predlog dodat poslednjom uspesnom akcijom (inace null):
 /// po njemu tab Pretraga zna da je bas njegov predlog prosao, bez brojanja
 /// predloga pre i posle. Svaka sledeca akcija ga vraca na null.
+///
+/// [sync] je ishod osvezavanja (KT3 rad bez mreze): vreme poslednjeg
+/// uspesnog upisa u lokalnu bazu i razlog kad poslednje osvezavanje padne.
+/// Podaci u tom stanju zato mogu biti iz kesa, ne sa sveze mreze.
 final class ProposalsLoaded extends ProposalListState {
   const ProposalsLoaded({
     required this.snapshot,
     required this.tally,
     this.ruleError,
     this.lastAdded,
+    this.sync = const SyncStatus(),
   });
 
   final RoomSnapshot snapshot;
   final Map<ProposalId, int> tally;
   final ProposalRuleError? ruleError;
   final Proposal? lastAdded;
+  final SyncStatus sync;
 
   @override
-  List<Object?> get props => [snapshot, tally, ruleError, lastAdded];
+  List<Object?> get props => [snapshot, tally, ruleError, lastAdded, sync];
 }
 
 /// Greska porta. Bez teksta (standard: poruku bira aplikacija) — ekran

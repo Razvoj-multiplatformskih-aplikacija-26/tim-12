@@ -7,6 +7,13 @@
 // bezbednom skladistu platforme (`SecureTokenStore`); mrtvu prijavu usred
 // rada (`onAuthFailure`) mesto sastavljanja ubacuje u AuthBloc kao
 // `SessionExpired`, pa cuvar ruta vraca korisnika na prijavu.
+//
+// KT3: lokalna baza (`DriftOfflineStore`) se daje Bloc-ovima kroz ruter —
+// ekrani podatke dobijaju iz baze kroz tok, a bez mreze vide poslednji
+// kes. Odjava/istek prijave kes brise sa uredjaja (red operacija ostaje
+// za svog korisnika, vidi `clearSessionData`).
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,6 +23,7 @@ import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import 'auth/secure_token_store.dart';
+import 'data/local/drift_offline_store.dart';
 import 'router.dart';
 
 void main() {
@@ -27,6 +35,8 @@ void main() {
     onAuthFailure: (_) => authBloc.add(const SessionExpired()),
   );
   final repository = HttpProposalRepository(api);
+  // Lokalna baza za rad bez mreze (KT3): kes + red, iza porta u blocs.
+  final offlineStore = DriftOfflineStore.production();
   authBloc = AuthBloc(
     repository: HttpAuthRepository(api),
     tokenStore: tokenStore,
@@ -41,6 +51,7 @@ void main() {
       router: createRouter(
         repository: repository,
         authBloc: authBloc,
+        offlineStore: offlineStore,
         // Bez laznog repozitorijuma nema okidaca greske: stavka menija se
         // tada ne prikazuje (`onSimulateError` je nullable u ruteru).
         themeMode: themeMode,
@@ -48,6 +59,7 @@ void main() {
       ),
       authBloc: authBloc,
       themeMode: themeMode,
+      offlineStore: offlineStore,
     ),
   );
 }
@@ -66,26 +78,51 @@ class RadioRoomApp extends StatelessWidget {
     required this.router,
     required this.authBloc,
     this.themeMode,
+    this.offlineStore,
   });
 
   final GoRouter router;
   final AuthBloc authBloc;
   final ValueListenable<ThemeMode>? themeMode;
 
+  /// Lokalna baza (KT3): kad prijava prestane da vazi (odjava ili
+  /// istek), kes se brise sa uredjaja; red operacija ostaje netaknut.
+  /// Bez baze (testovi) listenera nema — ponasanje je staro.
+  final OfflineStore? offlineStore;
+
   @override
   Widget build(BuildContext context) {
-    return BlocProvider.value(
-      value: authBloc,
-      child: ValueListenableBuilder(
-        valueListenable: themeMode ?? _fallbackThemeMode,
-        builder: (_, mode, _) => MaterialApp.router(
-          title: 'RadioRoom',
-          theme: radioRoomTheme(Brightness.light),
-          darkTheme: radioRoomTheme(Brightness.dark),
-          themeMode: mode,
-          routerConfig: router,
-        ),
+    Widget child = ValueListenableBuilder(
+      valueListenable: themeMode ?? _fallbackThemeMode,
+      builder: (_, mode, _) => MaterialApp.router(
+        title: 'RadioRoom',
+        theme: radioRoomTheme(Brightness.light),
+        darkTheme: radioRoomTheme(Brightness.dark),
+        themeMode: mode,
+        routerConfig: router,
       ),
     );
+    final store = offlineStore;
+    if (store != null) {
+      child = BlocListener<AuthBloc, AuthState>(
+        // Samo prelaz iz prijavljene u odjavljenu: hladan start bez
+        // tokena (Initial -> Unauthenticated) kes ne dira.
+        listenWhen: (prev, curr) =>
+            prev is Authenticated && curr is! Authenticated,
+        listener: (_, _) => unawaited(_clearSessionCache(store)),
+        child: child,
+      );
+    }
+    return BlocProvider.value(value: authBloc, child: child);
+  }
+}
+
+/// Brisanje kesa na odjavi: najbolji napor (greska upisa ne sme da
+/// ostavi korisnika na ekranu prijave).
+Future<void> _clearSessionCache(OfflineStore store) async {
+  try {
+    await store.clearSessionData();
+  } on Exception {
+    // Namerno progutano.
   }
 }

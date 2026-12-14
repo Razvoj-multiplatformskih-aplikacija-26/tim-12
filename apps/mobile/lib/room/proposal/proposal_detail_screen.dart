@@ -14,6 +14,7 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import '../../paths.dart';
+import '../../shared/sync_failure_text.dart';
 import '../shared/proposal_labels.dart';
 import '../shared/room_error_view.dart';
 import '../shared/vote_confirmation.dart';
@@ -34,7 +35,31 @@ class ProposalDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Predlog')),
+    appBar: AppBar(
+      title: const Text('Predlog'),
+      // Stanje veze (KT3): detalj crta iz istog Bloc-a kao lista.
+      actions: [
+        BlocSelector<ProposalListBloc, ProposalListState, SyncStatus?>(
+          selector: (state) => switch (state) {
+            ProposalsLoaded(:final sync) ||
+            ProposalsEmpty(:final sync) =>
+              sync,
+            _ => null,
+          },
+          builder: (_, sync) => sync == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Center(
+                    child: SyncIndicator(
+                      refreshedAt: sync.refreshedAt,
+                      failureText: syncFailureText(sync),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    ),
     body: BlocBuilder<ProposalListBloc, ProposalListState>(
       builder: (context, state) => switch (state) {
         ProposalsInitial() ||

@@ -36,6 +36,7 @@ import 'room/room_shell.dart';
 GoRouter createRouter({
   required ProposalRepository repository,
   required AuthBloc authBloc,
+  OfflineStore? offlineStore,
   VoidCallback? onSimulateError,
   ValueListenable<ThemeMode>? themeMode,
   VoidCallback? onToggleTheme,
@@ -62,6 +63,7 @@ GoRouter createRouter({
         create: (_) => RoomsBloc(
           repository: repository,
           hostId: _currentUser(authBloc),
+          offlineStore: offlineStore,
         )..add(const RoomsRequested()),
         child: const RoomsScreen(),
       ),
@@ -77,6 +79,7 @@ GoRouter createRouter({
             roomId: roomId,
             currentUser: _currentUser(authBloc),
             currentRole: _currentRole(authBloc),
+            offlineStore: offlineStore,
           )..add(const ProposalsRequested()),
           child: _RuleErrorListener(child: child),
         );

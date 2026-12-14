@@ -6,6 +6,8 @@ import 'package:equatable/equatable.dart';
 import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
+import '../ports/sync_status.dart';
+
 sealed class RoomsState extends Equatable {
   const RoomsState();
 
@@ -25,14 +27,22 @@ final class RoomsLoading extends RoomsState {
 
 /// Lista soba. [ruleError] je razlog zbog kog pravljenje sobe nije proslo
 /// (port nije pozvan); tekst poruke bira aplikacija po tipu greske.
+///
+/// [sync] je ishod osvezavanja (KT3): lista moze biti iz lokalnog kesa;
+/// bez lokalne baze je prazan.
 final class RoomsLoaded extends RoomsState {
-  const RoomsLoaded({required this.rooms, this.ruleError});
+  const RoomsLoaded({
+    required this.rooms,
+    this.ruleError,
+    this.sync = const SyncStatus(),
+  });
 
   final List<Room> rooms;
   final ProposalRuleError? ruleError;
+  final SyncStatus sync;
 
   @override
-  List<Object?> get props => [rooms, ruleError];
+  List<Object?> get props => [rooms, ruleError, sync];
 }
 
 /// Greska porta. Bez teksta — ekran nudi "Pokusaj ponovo".
