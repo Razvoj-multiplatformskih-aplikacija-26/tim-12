@@ -14,6 +14,8 @@ class _MockAuthRepository extends Mock implements AuthRepository {}
 
 class _MockTokenStore extends Mock implements TokenStore {}
 
+class _MockUserStore extends Mock implements SessionUserStore {}
+
 const _user = User(
   id: UserId('u1'),
   displayName: 'Ana',
@@ -30,24 +32,35 @@ ServerRejected _rejected(String code) =>
     ServerRejected(ApiError(code: code, data: const {}));
 
 void main() {
-  setUpAll(() => registerFallbackValue(AppTarget.mobile));
+  setUpAll(() {
+    registerFallbackValue(AppTarget.mobile);
+    registerFallbackValue(_user);
+  });
 
   late _MockAuthRepository repository;
   late _MockTokenStore store;
+  late _MockUserStore userStore;
 
   setUp(() {
     repository = _MockAuthRepository();
     store = _MockTokenStore();
+    userStore = _MockUserStore();
     when(() => store.readToken()).thenAnswer((_) async => null);
     when(
       () => store.writeToken(any()),
     ).thenAnswer((_) async {});
     when(() => store.deleteToken()).thenAnswer((_) async {});
+    when(() => userStore.readUser()).thenAnswer((_) async => null);
+    when(() => userStore.writeUser(any())).thenAnswer((_) async {});
+    when(() => userStore.deleteUser()).thenAnswer((_) async {});
     when(() => repository.logout()).thenAnswer((_) async {});
   });
 
-  AuthBloc build() =>
-      AuthBloc(repository: repository, tokenStore: store);
+  AuthBloc build() => AuthBloc(
+    repository: repository,
+    tokenStore: store,
+    userStore: userStore,
+  );
 
   group('prijava', () {
     blocTest<AuthBloc, AuthState>(
@@ -217,6 +230,36 @@ void main() {
       ],
       verify: (_) => verifyNever(() => store.deleteToken()),
     );
+
+    blocTest<AuthBloc, AuthState>(
+      'hladan start bez mreze: sa sacuvanim korisnikom ulazi kao prijavljen',
+      build: build,
+      setUp: () {
+        when(() => store.readToken()).thenAnswer((_) async => 'tok123');
+        when(() => userStore.readUser()).thenAnswer((_) async => _user);
+        when(() => repository.me(any())).thenThrow(Exception('nema mreze'));
+      },
+      act: (bloc) => bloc.add(const SessionRestored()),
+      expect: () => [const AuthLoading(), const Authenticated(_user)],
+      verify: (_) {
+        verifyNever(() => store.deleteToken());
+        verifyNever(() => userStore.deleteUser());
+      },
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'hladan start bez mreze i bez sacuvanog korisnika ostaje greska',
+      build: build,
+      setUp: () {
+        when(() => store.readToken()).thenAnswer((_) async => 'tok123');
+        when(() => repository.me(any())).thenThrow(Exception('nema mreze'));
+      },
+      act: (bloc) => bloc.add(const SessionRestored()),
+      expect: () => [
+        const AuthLoading(),
+        const AuthFailure(ApiError(code: ErrorCodes.unknown)),
+      ],
+    );
   });
 
   group('odjava i istek', () {
@@ -229,6 +272,7 @@ void main() {
       verify: (_) {
         verify(() => repository.logout()).called(1);
         verify(() => store.deleteToken()).called(1);
+        verify(() => userStore.deleteUser()).called(1);
       },
     );
 
@@ -254,6 +298,7 @@ void main() {
       expect: () => [const Unauthenticated(expired: true)],
       verify: (_) {
         verify(() => store.deleteToken()).called(1);
+        verify(() => userStore.deleteUser()).called(1);
         verifyNever(() => repository.logout());
       },
     );

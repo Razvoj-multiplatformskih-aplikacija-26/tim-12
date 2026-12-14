@@ -252,3 +252,88 @@ Future<void> setRoomStatus(Session tx, RoomId id, RoomStatus status) async {
     parameters: {'id': id.value, 'status': roomStatusToCode(status)},
   );
 }
+
+// --- idempotencija operacija upisa (KT3) ------------------------------------
+//
+// Kljuc dolazi iz zaglavlja `Idempotency-Key` i vezan je za korisnika iz
+// prijave. Odgovor se cuva pod kljucem u ISTOJ transakciji kao efekat
+// operacije: nema sacuvanog odgovora bez izvrsene operacije, a ponovljeni
+// zahtev sa istim kljucem i istim hash-om samo vraca sacuvani odgovor.
+
+/// Sacuvan odgovor idempotentne operacije: hash zahteva, HTTP status i JSON
+/// telo doslovno kako je poslato.
+typedef IdempotencyRecord = ({String requestHash, int status, String body});
+
+/// Trazi sacuvan odgovor za kljuc korisnika koji nije stariji od [cutoff];
+/// `null` kad kljuc jos nije iskoriscen ili je istekao. Kljuc je vezan za
+/// korisnika: isti string drugog korisnika je druga operacija i ne vidi
+/// tudji odgovor.
+Future<IdempotencyRecord?> findIdempotency(
+  Session db, {
+  required UserId userId,
+  required String key,
+  required DateTime cutoff,
+}) async {
+  final rows = await db.execute(
+    Sql.named(
+      'SELECT request_hash, status, body FROM idempotency_keys '
+      'WHERE user_id = @user AND key = @key AND created_at > @cutoff',
+    ),
+    parameters: {'user': userId.value, 'key': key, 'cutoff': cutoff},
+  );
+  if (rows.isEmpty) return null;
+  final row = rows.single;
+  return (
+    requestHash: row[0]! as String,
+    status: row[1]! as int,
+    body: row[2]! as String,
+  );
+}
+
+/// Upisuje odgovor pod kljucem korisnika (u transakciji operacije). Ako je
+/// stari zapis pod istim kljucem istekao, zamenjuje ga novim.
+Future<void> saveIdempotency(
+  Session tx, {
+  required UserId userId,
+  required String key,
+  required String requestHash,
+  required int status,
+  required String body,
+  required DateTime at,
+}) async {
+  await tx.execute(
+    Sql.named(
+      'INSERT INTO idempotency_keys '
+      '(user_id, key, request_hash, status, body, created_at) '
+      'VALUES (@user, @key, @hash, @status, @body, @at) '
+      'ON CONFLICT (user_id, key) DO UPDATE SET '
+      'request_hash = EXCLUDED.request_hash, '
+      'status = EXCLUDED.status, '
+      'body = EXCLUDED.body, '
+      'created_at = EXCLUDED.created_at',
+    ),
+    parameters: {
+      'user': userId.value,
+      'key': key,
+      'hash': requestHash,
+      'status': status,
+      'body': body,
+      'at': at,
+    },
+  );
+}
+
+/// Zakljucava kljuc do kraja transakcije (advisory lock): isti kljuc
+/// istog korisnika izvrsava se jedan za drugim, cak i kad zahtevi gadjaju
+/// razlicite sobe (soba se zakljucava tek posle ovoga, pa redosled
+/// zakljucavanja ne pravi ciklus). Oslobadja se commit-om ili rollback-om.
+Future<void> lockIdempotencyKey(
+  Session tx, {
+  required UserId userId,
+  required String key,
+}) async {
+  await tx.execute(
+    Sql.named('SELECT pg_advisory_xact_lock(hashtext(@lock)::bigint)'),
+    parameters: {'lock': 'idem:${userId.value}:$key'},
+  );
+}

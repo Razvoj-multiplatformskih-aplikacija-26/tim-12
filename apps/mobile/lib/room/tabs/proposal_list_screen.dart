@@ -14,6 +14,7 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import '../../paths.dart';
+import '../shared/pending_outbox.dart';
 import '../shared/proposal_labels.dart';
 import '../shared/room_error_view.dart';
 import '../shared/vote_confirmation.dart';
@@ -42,12 +43,25 @@ class ProposalListScreen extends StatelessWidget {
           child: CircularProgressIndicator(),
         ),
         ProposalsError() => const RoomErrorView(),
-        ProposalsEmpty() => const _EmptyView(),
-        ProposalsLoaded(:final snapshot, :final tally) => _ProposalList(
-          snapshot: snapshot,
-          tally: tally,
-          currentUser: currentUser,
+        ProposalsEmpty(:final snapshot, :final outbox) => ListView(
+          padding: const EdgeInsets.only(bottom: 88),
+          children: [
+            PendingOutboxSection(
+              outbox: outbox,
+              roomId: roomId,
+              snapshot: snapshot,
+            ),
+            const SizedBox(height: 24),
+            const _EmptyView(),
+          ],
         ),
+        ProposalsLoaded(:final snapshot, :final tally, :final outbox) =>
+          _ProposalList(
+            snapshot: snapshot,
+            tally: tally,
+            currentUser: currentUser,
+            outbox: outbox,
+          ),
       },
     );
   }
@@ -77,11 +91,13 @@ class _ProposalList extends StatelessWidget {
     required this.snapshot,
     required this.tally,
     required this.currentUser,
+    required this.outbox,
   });
 
   final RoomSnapshot snapshot;
   final Map<ProposalId, int> tally;
   final UserId currentUser;
+  final List<PendingOperation> outbox;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +117,13 @@ class _ProposalList extends StatelessWidget {
       // Mesto ispod poslednjeg reda da ga FAB ne prekrije.
       padding: const EdgeInsets.only(bottom: 88),
       children: [
+        // Operacije koje jos cekaju slanje (KT3): predlog iz reda nema ga
+        // u snimku, pa se prikazuje ovde dok ne ode na server.
+        PendingOutboxSection(
+          outbox: outbox,
+          roomId: snapshot.room.id,
+          snapshot: snapshot,
+        ),
         if (winner.isNotEmpty) _NextCard(winner: winner.first),
         if (inVoting.isEmpty && waiting.isEmpty)
           const ListTile(

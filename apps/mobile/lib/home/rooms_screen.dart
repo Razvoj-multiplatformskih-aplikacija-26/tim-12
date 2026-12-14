@@ -97,11 +97,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 RoomsInitial() || RoomsLoading() => const Center(
                     child: CircularProgressIndicator(),
                   ),
-                RoomsError() => Center(
+                RoomsError(:final reason) => Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Učitavanje nije uspelo.'),
+                        Text(
+                          reason == null
+                              ? 'Nema veze sa serverom.'
+                              : serverMessage(reason),
+                          textAlign: TextAlign.center,
+                        ),
                         const SizedBox(height: 16),
                         FilledButton(
                           onPressed: () => context

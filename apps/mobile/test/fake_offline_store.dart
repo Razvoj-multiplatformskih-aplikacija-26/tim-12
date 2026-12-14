@@ -83,8 +83,10 @@ final class FakeOfflineStore implements OfflineStore {
   void _emitOutbox(UserId user) => _outboxCtrl.add(_forUser(user));
 
   @override
-  Stream<List<PendingOperation>> watchOutboxForUser(UserId userId) =>
-      _withCurrent(_forUser(userId), _outboxCtrl.stream);
+  Stream<List<PendingOperation>> watchOutboxForUser(UserId userId) => _withCurrent(
+        _forUser(userId),
+        _outboxCtrl.stream.map((_) => _forUser(userId)),
+      );
 
   @override
   Future<List<PendingOperation>> outboxForUser(UserId userId) async =>

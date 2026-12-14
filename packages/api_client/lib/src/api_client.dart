@@ -67,7 +67,7 @@ final class ApiClient {
   }) async {
     final json = await postJson(
       '/auth/login',
-      LoginRequest(
+      body: LoginRequest(
         username: username,
         password: password,
         app: app,
@@ -98,10 +98,16 @@ final class ApiClient {
   );
 
   /// POST sa JSON telom; baca `ServerRejected` ili genericki `Exception`.
+  ///
+  /// [idempotencyKey] kad je dat ide kao zaglavlje `Idempotency-Key` (KT3):
+  /// server po njemu pamti odgovor, pa ponovljeni zahtev sa istim kljucem
+  /// i istim telom ne pravi nov efekat. Kljuc dodeljuje pozivalac pri
+  /// upisu operacije u red i salje ga uz svaki pokusaj.
   Future<Map<String, Object?>> postJson(
-    String path, [
+    String path, {
     Map<String, Object?>? body,
-  ]) async => _asMap(
+    String? idempotencyKey,
+  }) async => _asMap(
     await _send(
       (headers) => _client.post(
         _uri(path),
@@ -109,6 +115,9 @@ final class ApiClient {
         body: body == null ? null : jsonEncode(body),
       ),
       path,
+      extraHeaders: {
+        if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
+      },
     ),
   );
 
@@ -124,12 +133,14 @@ final class ApiClient {
   /// (`TimeoutException`) prolaze netaknuti — genericki su `Exception`.
   Future<Object?> _send(
     Future<http.Response> Function(Map<String, String>) send,
-    String path,
-  ) async {
+    String path, {
+    Map<String, String> extraHeaders = const {},
+  }) async {
     final token = await _tokenProvider?.call();
     final headers = {
       'Content-Type': 'application/json',
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      ...extraHeaders,
     };
     final response = await send(headers).timeout(timeout);
     return _decode(response, path);

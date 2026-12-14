@@ -7,6 +7,7 @@ import 'package:equatable/equatable.dart';
 import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
+import '../ports/offline_store.dart';
 import '../ports/room_snapshot.dart';
 import '../ports/sync_status.dart';
 
@@ -30,14 +31,21 @@ final class ProposalsLoading extends ProposalListState {
 /// Soba bez ijednog predloga — nosi snimak da bi prvi predlog mogao da se doda.
 ///
 /// [sync] je ishod osvezavanja (KT3); bez lokalne baze je prazan.
+/// [outbox] su operacije korisnika u redu (predlozi i povlacenja koji
+/// cekaju slanje ili su odbijeni) — bez lokalne baze je prazan.
 final class ProposalsEmpty extends ProposalListState {
-  const ProposalsEmpty(this.snapshot, {this.sync = const SyncStatus()});
+  const ProposalsEmpty(
+    this.snapshot, {
+    this.sync = const SyncStatus(),
+    this.outbox = const [],
+  });
 
   final RoomSnapshot snapshot;
   final SyncStatus sync;
+  final List<PendingOperation> outbox;
 
   @override
-  List<Object?> get props => [snapshot, sync];
+  List<Object?> get props => [snapshot, sync, outbox];
 }
 
 /// Podaci sobe.
@@ -55,6 +63,11 @@ final class ProposalsEmpty extends ProposalListState {
 /// [sync] je ishod osvezavanja (KT3 rad bez mreze): vreme poslednjeg
 /// uspesnog upisa u lokalnu bazu i razlog kad poslednje osvezavanje padne.
 /// Podaci u tom stanju zato mogu biti iz kesa, ne sa sveze mreze.
+///
+/// [outbox] su operacije korisnika u redu (KT3): `pending` ceka slanje
+/// (ekran ih prikazuje kao „Ceka slanje"), `rejected` je server odbio i
+/// ceka potvrdu korisnika. Snimak ih ne sadrzi — predlog iz reda jos nije
+/// na serveru, pa se prikazuje iz reda. Bez lokalne baze je prazan.
 final class ProposalsLoaded extends ProposalListState {
   const ProposalsLoaded({
     required this.snapshot,
@@ -62,6 +75,7 @@ final class ProposalsLoaded extends ProposalListState {
     this.ruleError,
     this.lastAdded,
     this.sync = const SyncStatus(),
+    this.outbox = const [],
   });
 
   final RoomSnapshot snapshot;
@@ -69,9 +83,17 @@ final class ProposalsLoaded extends ProposalListState {
   final ProposalRuleError? ruleError;
   final Proposal? lastAdded;
   final SyncStatus sync;
+  final List<PendingOperation> outbox;
 
   @override
-  List<Object?> get props => [snapshot, tally, ruleError, lastAdded, sync];
+  List<Object?> get props => [
+        snapshot,
+        tally,
+        ruleError,
+        lastAdded,
+        sync,
+        outbox,
+      ];
 }
 
 /// Greska porta. Bez teksta (standard: poruku bira aplikacija) — ekran

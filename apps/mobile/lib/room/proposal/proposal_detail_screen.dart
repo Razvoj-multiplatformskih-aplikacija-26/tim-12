@@ -66,7 +66,7 @@ class ProposalDetailScreen extends StatelessWidget {
         ProposalsLoading() => const Center(child: CircularProgressIndicator()),
         ProposalsError() => const RoomErrorView(),
         ProposalsEmpty(:final snapshot) => _NotFound(roomId: snapshot.room.id),
-        ProposalsLoaded(:final snapshot, :final tally) => switch (snapshot
+        ProposalsLoaded(:final snapshot, :final tally, :final outbox) => switch (snapshot
             .proposals
             .where((p) => p.id == proposalId)
             .firstOrNull) {
@@ -76,6 +76,15 @@ class ProposalDetailScreen extends StatelessWidget {
             votes: tally[proposal.id] ?? 0,
             isOwn: proposal.proposedBy == currentUser,
             canWithdraw: context.read<ProposalListBloc>().canWithdraw(proposal),
+            // Povlacenje bez mreze je u redu i ceka slanje: dugme se sklanja
+            // da se ista operacija ne bi poslala dvaput.
+            withdrawPending: outbox.any(
+              (op) =>
+                  op.roomId == snapshot.room.id &&
+                  op.status == OutboxStatus.pending &&
+                  op.kind == OutboxKind.withdrawProposal &&
+                  proposalIdFromWithdrawPayload(op.payloadJson) == proposalId,
+            ),
             proposer: proposerLabel(proposal, currentUser),
           ),
         },
@@ -90,6 +99,7 @@ class _Details extends StatelessWidget {
     required this.votes,
     required this.isOwn,
     required this.canWithdraw,
+    required this.withdrawPending,
     required this.proposer,
   });
 
@@ -97,6 +107,7 @@ class _Details extends StatelessWidget {
   final int votes;
   final bool isOwn;
   final bool canWithdraw;
+  final bool withdrawPending;
   final String proposer;
 
   @override
@@ -143,6 +154,12 @@ class _Details extends StatelessWidget {
         ),
         if (link != null)
           _InfoRow(icon: Icons.link, label: 'Link', value: link),
+        if (withdrawPending)
+          const _InfoRow(
+            icon: Icons.hourglass_top,
+            label: 'Povlačenje',
+            value: 'Čeka slanje',
+          ),
         // Dugme samo za predloge u glasanju (prikaz); vazenje glasa i dalje
         // proverava domen u Bloc-u (`checkVoteTarget`).
         if (status is InVoting) ...[
@@ -153,7 +170,7 @@ class _Details extends StatelessWidget {
             label: const Text('Glasaj'),
           ),
         ],
-        if (canWithdraw) ...[
+        if (canWithdraw && !withdrawPending) ...[
           const SizedBox(height: Spacing.m),
           OutlinedButton.icon(
             onPressed: () => confirmWithdraw(context, proposal),

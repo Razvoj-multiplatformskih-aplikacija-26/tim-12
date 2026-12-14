@@ -21,10 +21,15 @@ abstract interface class ProposalRepository {
 
   /// Pravi novi predlog i vraca ga. ID i vreme predlaganja dodeljuje
   /// implementacija (u KT2 server ubrizgava pravo vreme).
+  ///
+  /// [idempotencyKey] (KT3): kljuc dodeljen pri upisu operacije u red;
+  /// implementacija ga salje serveru da ponovljeni pokusaj ne pravi dupli
+  /// predlog. Bez kljuca (online akcija bez reda) ponasanje je staro.
   Future<Proposal> propose({
     required RoomId roomId,
     required Song song,
     required UserId proposedBy,
+    String? idempotencyKey,
   });
 
   /// Belezi glas i vraca ga. ID i trenutak glasa dodeljuje implementacija.
@@ -47,9 +52,12 @@ abstract interface class ProposalRepository {
   /// Slusalac povlaci SVOJ predlog (prelaz u `Removed`) i vraca ga. Da je
   /// predlog njegov i da jos ceka ishod proverava Bloc domenom
   /// (`checkCanWithdraw`); server isto pravilo proverava ponovo.
+  ///
+  /// [idempotencyKey] (KT3) isto kao kod [propose].
   Future<Proposal> withdrawProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   });
 
   /// Zatvara sobu (prelaz u `RoomClosed`) i vraca je. Prelaz proverava Bloc.

@@ -18,10 +18,14 @@ import 'auth_state.dart';
 import 'token_store.dart';
 
 final class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  AuthBloc({required AuthRepository repository, required TokenStore tokenStore})
-    : _repository = repository,
-      _tokenStore = tokenStore,
-      super(const AuthInitial()) {
+  AuthBloc({
+    required AuthRepository repository,
+    required TokenStore tokenStore,
+    SessionUserStore? userStore,
+  }) : _repository = repository,
+       _tokenStore = tokenStore,
+       _userStore = userStore,
+       super(const AuthInitial()) {
     // Jedan handler za sve dogadjaje, redom (ne paralelno): kasni odgovor
     // obnove sesije ne moze da pregazi svezu prijavu ili odjavu.
     on<AuthEvent>(
@@ -42,6 +46,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   final AuthRepository _repository;
   final TokenStore _tokenStore;
+  final SessionUserStore? _userStore;
 
   Future<void> _onLogin({
     required String username,
@@ -57,6 +62,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
         app: app,
       );
       await _tokenStore.writeToken(session.token).catchError((Object _) {});
+      await _userStore?.writeUser(session.user).catchError((Object _) {});
       emit(Authenticated(session.user));
     } on ServerRejected catch (rejected) {
       // Pogresna lozinka ili zabranjena aplikacija: razlog nosi stanje,
@@ -75,13 +81,16 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
       return;
     }
     try {
-      emit(Authenticated(await _repository.me(token)));
+      final user = await _repository.me(token);
+      await _userStore?.writeUser(user).catchError((Object _) {});
+      emit(Authenticated(user));
     } on ServerRejected catch (rejected) {
       // Mrtva prijava (istekla, povucena odjavom) vodi na prijavu bez
       // poruke o gresci; ostala odbijanja (npr. blokiran nalog) nose razlog.
       if (rejected.error.code == ErrorCodes.sessionExpired ||
           rejected.error.code == ErrorCodes.unauthenticated) {
         await _tokenStore.deleteToken().catchError((Object _) {});
+        await _userStore?.deleteUser().catchError((Object _) {});
         // Istekla prijava se kaze korisniku; povucena (odjava na drugom
         // mestu, nepoznat token) samo vodi na prijavu.
         emit(
@@ -93,7 +102,18 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(AuthFailure(rejected.error));
       }
     } on Exception {
-      emit(const AuthFailure(ApiError(code: ErrorCodes.unknown)));
+      // KT3 hladan start bez mreze: token postoji, a server nije dostupan.
+      // Ako imamo sacuvanog korisnika poslednje prijave, ulazimo sa njim i
+      // lokalnim kesom; ako je token u medjuvremenu istekao, prvi zahtev po
+      // povratku veze vraca 401 i odjavljuje sesiju.
+      final cachedUser = await _userStore
+          ?.readUser()
+          .catchError((Object _) => null);
+      if (cachedUser != null) {
+        emit(Authenticated(cachedUser));
+      } else {
+        emit(const AuthFailure(ApiError(code: ErrorCodes.unknown)));
+      }
     }
   }
 
@@ -107,6 +127,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // Namerno se guta: lokalna odjava ne zavisi od servera.
     }
     await _tokenStore.deleteToken().catchError((Object _) {});
+    await _userStore?.deleteUser().catchError((Object _) {});
     emit(const Unauthenticated());
   }
 
@@ -115,6 +136,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // prijava se brise, cuvar ruta vraca ekran na prijavu, a ekran prijave
     // kaze da je istekla.
     await _tokenStore.deleteToken().catchError((Object _) {});
+    await _userStore?.deleteUser().catchError((Object _) {});
     emit(const Unauthenticated(expired: true));
   }
 }

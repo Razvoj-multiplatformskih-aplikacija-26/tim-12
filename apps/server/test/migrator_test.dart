@@ -13,7 +13,10 @@ void main() {
     final db = await openTestSchema();
     if (db == null) return;
 
-    expect(await migrate(db, directory: migrations), ['001_schema.sql']);
+    expect(await migrate(db, directory: migrations), [
+      '001_schema.sql',
+      '002_idempotency.sql',
+    ]);
     expect(await migrate(db, directory: migrations), isEmpty);
 
     final tables = await db.execute(
@@ -21,6 +24,7 @@ void main() {
       "WHERE table_schema = current_schema() ORDER BY table_name",
     );
     expect(tables.map((r) => r[0]), [
+      'idempotency_keys',
       'proposals',
       'rooms',
       'rounds',

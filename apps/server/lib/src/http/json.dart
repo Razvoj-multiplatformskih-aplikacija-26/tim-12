@@ -14,6 +14,12 @@ Response jsonResponse(Object? body, {int status = 200}) => Response(
   body: Body.fromString(jsonEncode(body), mimeType: MimeType.json),
 );
 
+/// Odgovor sa vec serijalizovanim JSON tekstom (replay sacuvanog odgovora).
+Response jsonTextResponse(String json, {int status = 200}) => Response(
+  status,
+  body: Body.fromString(json, mimeType: MimeType.json),
+);
+
 /// Greska iz ugovora. Poruku za korisnika pravi klijent iz koda, zato
 /// server ne salje tekst.
 Response apiErrorResponse(ApiError error) =>
@@ -23,27 +29,25 @@ Response apiErrorResponse(ApiError error) =>
 Response errorResponse(String code, [Map<String, Object?> data = const {}]) =>
     apiErrorResponse(ApiError(code: code, data: data));
 
-/// Cita JSON objekat iz tela zahteva; `null` kad telo nije JSON objekat.
-Future<Map<String, Object?>?> readJsonObject(Request request) async {
-  try {
-    final decoded = jsonDecode(await request.readAsString());
-    return decoded is Map<String, Object?> ? decoded : null;
-  } on FormatException {
-    return null;
-  }
-}
-
 /// Telo zahteva kao DTO iz ugovora: [parse] je `fromJson` tog DTO-a.
 /// `null` kad telo nije JSON objekat ili ne odgovara ugovoru — ruta tada
 /// vraca `bad_request`.
 Future<T?> readRequest<T>(
   Request request,
   T Function(Map<String, Object?> json) parse,
-) async {
-  final json = await readJsonObject(request);
-  if (json == null) return null;
+) async => parseRequestText(await request.readAsString(), parse);
+
+/// Kao [readRequest], ali nad vec procitanim tekstom tela. Rute koje
+/// racunaju hash idempotencije moraju telo da procitaju jednom (Relic
+/// dozvoljava samo jedno citanje), pa parsiraju iz istog teksta.
+T? parseRequestText<T>(
+  String text,
+  T Function(Map<String, Object?> json) parse,
+) {
   try {
-    return parse(json);
+    final decoded = jsonDecode(text);
+    if (decoded is! Map<String, Object?>) return null;
+    return parse(decoded);
   } on FormatException {
     return null;
   }

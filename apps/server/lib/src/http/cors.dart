@@ -16,7 +16,7 @@ import 'package:relic/relic.dart';
 const anyOrigin = '*';
 
 const _allowMethods = 'GET, POST, PATCH, DELETE';
-const _allowHeaders = 'authorization, content-type';
+const _allowHeaders = 'authorization, content-type, idempotency-key';
 
 /// Koliko sekundi pregledac pamti odgovor na preflight.
 const _maxAgeSeconds = '600';

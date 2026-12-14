@@ -136,6 +136,57 @@ void main() {
       expect(proposal.id, const ProposalId('p1'));
     });
 
+    test('propose salje Idempotency-Key kad ga dobije (KT3)', () async {
+      String? seenKey;
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          seenKey = request.headers['Idempotency-Key'];
+          return _ok(_proposal, status: 201);
+        }),
+      );
+      await HttpProposalRepository(api).propose(
+        roomId: const RoomId('r1'),
+        song: const Song(title: 'Fuego', artist: 'Neki bend'),
+        proposedBy: const UserId('u1'),
+        idempotencyKey: 'kljuc-1',
+      );
+      expect(seenKey, 'kljuc-1');
+    });
+
+    test('propose bez kljuca ne salje Idempotency-Key zaglavlje', () async {
+      var seen = 'prisutno';
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          seen = request.headers['Idempotency-Key'] ?? '';
+          return _ok(_proposal, status: 201);
+        }),
+      );
+      await HttpProposalRepository(api).propose(
+        roomId: const RoomId('r1'),
+        song: const Song(title: 'Fuego', artist: 'Neki bend'),
+        proposedBy: const UserId('u1'),
+      );
+      expect(seen, isEmpty);
+    });
+
+    test('iskoriscen kljuc sa drugim telom je ServerRejected 409', () async {
+      final repository = _repository({
+        'code': 'idempotency_key_conflict',
+      }, status: 409);
+      final error = await _rejection(
+        () => repository.propose(
+          roomId: const RoomId('r1'),
+          song: const Song(title: 'Fuego', artist: 'Neki bend'),
+          proposedBy: const UserId('u1'),
+          idempotencyKey: 'kljuc-1',
+        ),
+      );
+      expect(error.code, ErrorCodes.idempotencyKeyConflict);
+      expect(ErrorCodes.httpStatus(error.code), 409);
+    });
+
     test('propose prenosi odbijanje pravila (too_many_active_proposals)', () async {
       final repository = _repository({
         'code': 'too_many_active_proposals',
@@ -220,10 +271,31 @@ void main() {
       final proposal = await HttpProposalRepository(api).withdrawProposal(
         roomId: const RoomId('r1'),
         proposalId: const ProposalId('p1'),
+        idempotencyKey: 'kljuc-2',
       );
       expect(seenMethod, 'POST');
       expect(seenUrl.toString(), 'http://test/rooms/r1/proposals/p1/withdraw');
       expect(proposal.status, const Removed());
+    });
+
+    test('withdrawProposal salje proposalId u telu i Idempotency-Key', () async {
+      String? seenKey;
+      Map<String, Object?>? seenBody;
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          seenKey = request.headers['Idempotency-Key'];
+          seenBody = jsonDecode(request.body) as Map<String, Object?>;
+          return _ok({..._proposal, 'status': 'removed'});
+        }),
+      );
+      await HttpProposalRepository(api).withdrawProposal(
+        roomId: const RoomId('r1'),
+        proposalId: const ProposalId('p1'),
+        idempotencyKey: 'kljuc-2',
+      );
+      expect(seenKey, 'kljuc-2');
+      expect(seenBody, {'proposalId': 'p1'});
     });
 
     test('withdrawProposal: tudj predlog postaje ServerRejected', () async {
