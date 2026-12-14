@@ -24,12 +24,16 @@ final class TestServer {
   Future<http.Response> get(String path, {String? token}) =>
       http.get(base.resolve(path), headers: _headers(token));
 
-  Future<http.Response> post(String path, {Object? body, String? token}) =>
-      http.post(
-        base.resolve(path),
-        headers: _headers(token),
-        body: body == null ? null : jsonEncode(body),
-      );
+  Future<http.Response> post(
+    String path, {
+    Object? body,
+    String? token,
+    Map<String, String> headers = const {},
+  }) => http.post(
+    base.resolve(path),
+    headers: {..._headers(token), ...headers},
+    body: body == null ? null : jsonEncode(body),
+  );
 
   /// Prijava demo nalogom; vraca token.
   Future<String> login(String username, {String app = 'mobile'}) async {

@@ -22,6 +22,15 @@
 // prevod domen <-> DTO je `packages/mapping` (`toDto()`, `toDomain()`) —
 // isti prevod koji koriste klijenti. Predlozi sobe idu celi, bez stranica —
 // soba ima desetine predloga.
+//
+// Idempotencija (KT3): `propose` i `withdraw` primaju zaglavlje
+// `Idempotency-Key`. Odgovor se pamti pod kljucem (vezanim za korisnika iz
+// prijave) u istoj transakciji kao efekat; ponovljen isti zahtev vraca
+// sacuvan odgovor bez novog efekta, isti kljuc sa drugim zahtevom je
+// `409 idempotency_key_conflict`. Bez zaglavlja ponasanje je staro.
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:postgres/postgres.dart' show Session, SessionExecutor;
 import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
@@ -36,6 +45,9 @@ import 'round_closing.dart';
 
 /// Najduzi naslov, izvodjac, album ili link pesme.
 const maxSongFieldLength = 200;
+
+/// Najduzi kljuc idempotencije (`Idempotency-Key`); klijent salje UUID.
+const maxIdempotencyKeyLength = 200;
 
 final class RoomRoutes {
   RoomRoutes({
@@ -86,32 +98,41 @@ final class RoomRoutes {
   /// Telo: `CreateProposalRequest` (`{song: {title, artist, externalLink?,
   /// durationMs?, coverUrl?, album?}}`). Predlog ulazi u glasanje sa
   /// sledecom rundom.
+  ///
+  /// Idempotentno (KT3): sa zaglavljem `Idempotency-Key` ponovljen isti
+  /// zahtev vraca sacuvan odgovor bez novog predloga.
   Future<Response> propose(Request request) async {
-    final body = await readRequest(request, CreateProposalRequest.fromJson);
+    // Telo se cita jednom: i za DTO i za hash idempotencije.
+    final rawBody = await request.readAsString();
+    final body = parseRequestText(rawBody, CreateProposalRequest.fromJson);
     final song = body == null ? null : validSong(body.song);
     if (song == null) return errorResponse(ErrorCodes.badRequest);
     final user = request.currentUser;
 
-    return _inRoom(request, (tx, view, now) async {
-      final violation = firstViolation([
-        checkAllowed(user: user, action: UserAction.propose),
-        checkRoomOpen(room: view.room),
-        checkMaxActiveProposals(proposals: view.proposals, userId: user.id),
-        checkNotRecentlyPlayed(song: song, played: view.proposals, now: now),
-      ]);
-      if (violation != null) return ruleErrorResponse(violation);
+    return _idempotentInRoom(
+      request,
+      rawBody: rawBody,
+      action: (tx, view, now) async {
+        final violation = firstViolation([
+          checkAllowed(user: user, action: UserAction.propose),
+          checkRoomOpen(room: view.room),
+          checkMaxActiveProposals(proposals: view.proposals, userId: user.id),
+          checkNotRecentlyPlayed(song: song, played: view.proposals, now: now),
+        ]);
+        if (violation != null) return _ruleErrorOutcome(violation);
 
-      final proposal = Proposal(
-        id: ProposalId(newId()),
-        roomId: view.room.id,
-        song: song,
-        proposedBy: user.id,
-        proposedAt: now,
-        status: const Proposed(),
-      );
-      await insertProposal(tx, proposal);
-      return jsonResponse(proposal.toDto().toJson(), status: 201);
-    });
+        final proposal = Proposal(
+          id: ProposalId(newId()),
+          roomId: view.room.id,
+          song: song,
+          proposedBy: user.id,
+          proposedAt: now,
+          status: const Proposed(),
+        );
+        await insertProposal(tx, proposal);
+        return (status: 201, body: proposal.toDto().toJson());
+      },
+    );
   }
 
   /// Telo: `CastVoteRequest` (`{roundId, proposalId}`). `roundId` je runda
@@ -231,13 +252,32 @@ final class RoomRoutes {
   /// Slusalac povlaci SVOJ predlog dok ceka ishod; tudj predlog server
   /// odbija (`not_own_proposal`). Povucen predlog prelazi u `removed` —
   /// domen nema posebno stanje, a `canTransition` taj prelaz vec dozvoljava.
-  Future<Response> withdraw(Request request) {
+  ///
+  /// Idempotentno (KT3) kao [propose]: telo (iako akcija ne koristi njegov
+  /// sadrzaj) ulazi u hash zahteva, pa je isti kljuc sa drugim telom
+  /// odbijen. Klijent ga salje uvek isto (`{proposalId}`), iz reda ili
+  /// online.
+  Future<Response> withdraw(Request request) async {
     final user = request.currentUser;
-    return _inProposal(request, (tx, proposal) async {
-      final outcome = checkCanWithdraw(user: user, proposal: proposal);
-      if (outcome.error case final error?) return ruleErrorResponse(error);
-      return _markRemoved(tx, proposal);
-    });
+    final proposalId = request.rawPathParameters[#pid]!;
+    final rawBody = await request.readAsString();
+    return _idempotentInRoom(
+      request,
+      rawBody: rawBody,
+      action: (tx, view, now) async {
+        final proposal = view.proposals
+            .where((p) => p.id.value == proposalId)
+            .firstOrNull;
+        if (proposal == null) {
+          return _apiErrorOutcome(ErrorCodes.proposalNotFound);
+        }
+        final outcome = checkCanWithdraw(user: user, proposal: proposal);
+        if (outcome.error case final error?) return _ruleErrorOutcome(error);
+        final removed = proposal.withStatus(const Removed());
+        await setProposalStatus(tx, removed.id, removed.status);
+        return (status: 200, body: removed.toDto().toJson());
+      },
+    );
   }
 
   Future<Response> _markRemoved(Session tx, Proposal proposal) async {
@@ -286,6 +326,118 @@ final class RoomRoutes {
       }
       return action(tx, view, now);
     });
+  }
+
+  /// Akcija koja moze da bude idempotentna (KT3): vraca ishod kao HTTP
+  /// status + JSON telo. Odgovor se ne pravi kao `Response` unutar akcije
+  /// jer se isti JSON mora sacuvati za replay — jedan izvor za oba slucaja.
+  ///
+  /// [rawBody] je vec procitano telo zahteva (Relic dozvoljava samo jedno
+  /// citanje); ulazi u hash pored metode i putanje. [action] se izvrsava u
+  /// transakciji nad sobu iz putanje (zakljucana soba, zatvorena istekla
+  /// runda), a kad zahtev nosi `Idempotency-Key` odgovor se upisuje pod
+  /// kljucem u istu transakciju. Ponovljen kljuc sa istim hash-om vraca
+  /// sacuvan odgovor bez novog efekta; sa drugim hash-om je `409
+  /// idempotency_key_conflict`. Bez kljuca ponasanje je kao `_inRoom`.
+  Future<Response> _idempotentInRoom(
+    Request request, {
+    required String rawBody,
+    required Future<({int status, Map<String, Object?> body})> Function(
+      Session tx,
+      RoomView view,
+      DateTime now,
+    ) action,
+  }) async {
+    final user = request.currentUser;
+    final header = request.headers['idempotency-key']?.firstOrNull?.trim();
+    final key = (header == null || header.isEmpty) ? null : header;
+    if (key != null && key.length > maxIdempotencyKeyLength) {
+      return errorResponse(ErrorCodes.badRequest);
+    }
+    final requestHash = _requestHash(request, rawBody);
+    final roomId = RoomId(request.rawPathParameters[#id]!);
+
+    // Brzi put: ponovljeni zahtev ne otvara transakciju ni zakljucava sobu.
+    if (key != null) {
+      final saved = await db.run(
+        (session) => findIdempotency(session, userId: user.id, key: key),
+      );
+      if (saved != null) return _replay(saved, requestHash);
+    }
+
+    return db.runTx((tx) async {
+      if (key != null) {
+        // Kljuc se zakljucava pre sobe: isti kljuc istog korisnika ide
+        // redom i kad zahtevi gadjaju razlicite sobe, pa drugi zahtev
+        // vidi sacuvan odgovor umesto da napravi drugi efekat.
+        await lockIdempotencyKey(tx, userId: user.id, key: key);
+        final saved = await findIdempotency(tx, userId: user.id, key: key);
+        if (saved != null) return _replay(saved, requestHash);
+      }
+      if (await lockRoom(tx, roomId) == null) {
+        return errorResponse(ErrorCodes.roomNotFound);
+      }
+      final now = _clock();
+      var view = (await loadRoomView(tx, roomId))!;
+      if (await closeExpiredRound(
+        tx,
+        view,
+        now: now,
+        roundLength: roundLength,
+      )) {
+        view = (await loadRoomView(tx, roomId))!;
+      }
+      final outcome = await action(tx, view, now);
+      if (key != null) {
+        await saveIdempotency(
+          tx,
+          userId: user.id,
+          key: key,
+          requestHash: requestHash,
+          status: outcome.status,
+          body: jsonEncode(outcome.body),
+          at: now,
+        );
+      }
+      return jsonResponse(outcome.body, status: outcome.status);
+    });
+  }
+
+  /// Odgovor na ponovljen kljuc: sa istim zahtevom sacuvan odgovor, sa
+  /// drugim zahtevom odbijanje (`409 idempotency_key_conflict`).
+  Response _replay(IdempotencyRecord saved, String requestHash) =>
+      saved.requestHash == requestHash
+      ? jsonTextResponse(saved.body, status: saved.status)
+      : errorResponse(ErrorCodes.idempotencyKeyConflict);
+
+  /// Hash zahteva za idempotenciju: metoda + putanja + sirovo telo. Klijent
+  /// iz reda salje telo doslovno kako je sacuvano, pa je za ponovljen
+  /// pokusaj isti hash.
+  String _requestHash(Request request, String rawBody) {
+    final text =
+        '${request.method.name.toUpperCase()} ${request.url.path}\n$rawBody';
+    return sha256.convert(utf8.encode(text)).toString();
+  }
+
+  ({int status, Map<String, Object?> body}) _ruleErrorOutcome(
+    ProposalRuleError error,
+  ) {
+    final apiError = apiErrorFromRule(error);
+    return (
+      status: ErrorCodes.httpStatus(apiError.code),
+      body: apiError.toJson(),
+    );
+  }
+
+  ({int status, Map<String, Object?> body}) _apiErrorOutcome(
+    String code, [
+    Map<String, Object?> data = const {},
+  ]) {
+    final apiError = ApiError(code: code, data: data);
+    return (
+      status: ErrorCodes.httpStatus(apiError.code),
+      body: apiError.toJson(),
+    );
   }
 }
 
