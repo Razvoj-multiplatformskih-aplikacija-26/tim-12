@@ -6,6 +6,11 @@
 // kataloga stize u KT2). Pravila proverava Bloc domenom: prolaz vodi
 // nazad na Glasaj (`onAccepted`), prekrsaj ostaje ovde uz postojeci
 // SnackBar sa srpskom porukom. Forma za rucni unos ostaje (link na dnu).
+//
+// KT3: kad nema mreze, predlog ne pada u gresku nego ulazi u red
+// operacija — ekran dobija stanje sa istom pesmom u `outbox` (pending),
+// pokazuje poruku da ceka slanje i vraca na Glasaj gde je kartica
+// "Ceka slanje".
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -59,24 +64,12 @@ class _SearchTabState extends State<SearchTab> {
   @override
   Widget build(BuildContext context) {
     return BlocListener<ProposalListBloc, ProposalListState>(
-      listenWhen: (_, state) => state is ProposalsLoaded && _pending != null,
-      listener: (context, state) {
-        if (state case ProposalsLoaded(
-          :final ruleError,
-          :final lastAdded,
-        )) {
-          final pending = _pending;
-          _pending = null;
-          // Prekrsaj pravila: SnackBar je vec prikazan globalno, ostajemo.
-          if (ruleError != null) return;
-          // Uspeh: dodat je bas predlog sa nasom pesmom → nazad na glasanje.
-          // Poredjenje je `Song.==` (normalizovano: velika/mala slova i
-          // razmaci ne smetaju), pa radi i kad server vrati drugaciji ID.
-          if (pending != null && lastAdded?.song == pending) {
-            widget.onAccepted();
-          }
-        }
-      },
+      listenWhen: (_, state) =>
+          _pending != null &&
+          (state is ProposalsLoaded ||
+              state is ProposalsEmpty ||
+              state is ProposalsError),
+      listener: _onOutcome,
       child: BlocBuilder<ProposalListBloc, ProposalListState>(
         builder: (context, state) => switch (state) {
           ProposalsInitial() || ProposalsLoading() => const Center(
@@ -113,6 +106,69 @@ class _SearchTabState extends State<SearchTab> {
   void _propose(BuildContext context, Song song) {
     _pending = song;
     context.read<ProposalListBloc>().add(ProposalAdded(song));
+  }
+
+  /// Ishod predloga koji je korisnik upravo poslao. Nepovezana stanja
+  /// (npr. osvezenje iz kesa) ne diraju `_pending` — ceka se ishod bas
+  /// ove akcije: pravilo, uspeh, red bez mreze ili tehnicka greska.
+  void _onOutcome(BuildContext context, ProposalListState state) {
+    final pending = _pending;
+    if (pending == null) return;
+    if (state is ProposalsError) {
+      _pending = null;
+      return;
+    }
+    final RoomSnapshot snapshot;
+    final ProposalRuleError? ruleError;
+    final Proposal? lastAdded;
+    final List<PendingOperation> outbox;
+    if (state is ProposalsLoaded) {
+      snapshot = state.snapshot;
+      ruleError = state.ruleError;
+      lastAdded = state.lastAdded;
+      outbox = state.outbox;
+    } else if (state is ProposalsEmpty) {
+      snapshot = state.snapshot;
+      ruleError = null;
+      lastAdded = null;
+      outbox = state.outbox;
+    } else {
+      return;
+    }
+    // Prekrsaj pravila: SnackBar je vec prikazan globalno, ostajemo.
+    if (ruleError != null) {
+      _pending = null;
+      return;
+    }
+    // Uspeh: dodat je bas predlog sa nasom pesmom → nazad na glasanje.
+    // Poredjenje je `Song.==` (normalizovano: velika/mala slova i
+    // razmaci ne smetaju), pa radi i kad server vrati drugaciji ID.
+    if (lastAdded?.song == pending) {
+      _pending = null;
+      widget.onAccepted();
+      return;
+    }
+    // Bez mreze: predlog je sacuvan u redu operacija — ista pesma ceka
+    // kao `pending` operacija ove sobe.
+    final queued = outbox.any(
+      (op) =>
+          op.roomId == snapshot.room.id &&
+          op.status == OutboxStatus.pending &&
+          op.kind == OutboxKind.proposeSong &&
+          (songFromProposePayload(op.payloadJson)?.isSameSong(pending) ?? false),
+    );
+    if (!queued) return;
+    _pending = null;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nema veze — predlog je sačuvan i biće poslat kad se veza vrati.',
+          ),
+        ),
+      );
+    widget.onAccepted();
   }
 }
 

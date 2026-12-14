@@ -11,7 +11,9 @@
 // KT3: lokalna baza (`DriftOfflineStore`) se daje Bloc-ovima kroz ruter —
 // ekrani podatke dobijaju iz baze kroz tok, a bez mreze vide poslednji
 // kes. Odjava/istek prijave kes brise sa uredjaja (red operacija ostaje
-// za svog korisnika, vidi `clearSessionData`).
+// za svog korisnika, vidi `clearSessionData`). Red operacija salje
+// `OutboxSyncer` kroz isti HTTP repozitorijum: pri prijavi/pokretanju i na
+// tajmeru (`OutboxAutoSync`), i pri uspesnom osvezavanju sobe (ruter).
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -24,6 +26,7 @@ import 'package:radioroom_ui/radioroom_ui.dart';
 
 import 'auth/secure_token_store.dart';
 import 'data/local/drift_offline_store.dart';
+import 'outbox_auto_sync.dart';
 import 'router.dart';
 
 void main() {
@@ -37,6 +40,11 @@ void main() {
   final repository = HttpProposalRepository(api);
   // Lokalna baza za rad bez mreze (KT3): kes + red, iza porta u blocs.
   final offlineStore = DriftOfflineStore.production();
+  // Red operacija salje se istim repozitorijumom (isti port kao online).
+  final outboxSyncer = OutboxSyncer(
+    repository: repository,
+    store: offlineStore,
+  );
   authBloc = AuthBloc(
     repository: HttpAuthRepository(api),
     tokenStore: tokenStore,
@@ -52,6 +60,7 @@ void main() {
         repository: repository,
         authBloc: authBloc,
         offlineStore: offlineStore,
+        outboxSyncer: outboxSyncer,
         // Bez laznog repozitorijuma nema okidaca greske: stavka menija se
         // tada ne prikazuje (`onSimulateError` je nullable u ruteru).
         themeMode: themeMode,
@@ -60,6 +69,7 @@ void main() {
       authBloc: authBloc,
       themeMode: themeMode,
       offlineStore: offlineStore,
+      outboxSyncer: outboxSyncer,
     ),
   );
 }
@@ -79,6 +89,7 @@ class RadioRoomApp extends StatelessWidget {
     required this.authBloc,
     this.themeMode,
     this.offlineStore,
+    this.outboxSyncer,
   });
 
   final GoRouter router;
@@ -89,6 +100,10 @@ class RadioRoomApp extends StatelessWidget {
   /// istek), kes se brise sa uredjaja; red operacija ostaje netaknut.
   /// Bez baze (testovi) listenera nema — ponasanje je staro.
   final OfflineStore? offlineStore;
+
+  /// Salje red operacija pri prijavi/pokretanju i na tajmeru (KT3). Bez
+  /// syncera (testovi bez reda) automatskog slanja nema.
+  final OutboxSyncer? outboxSyncer;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +117,14 @@ class RadioRoomApp extends StatelessWidget {
         routerConfig: router,
       ),
     );
+    final syncer = outboxSyncer;
+    if (syncer != null) {
+      child = OutboxAutoSync(
+        authBloc: authBloc,
+        syncer: syncer,
+        child: child,
+      );
+    }
     final store = offlineStore;
     if (store != null) {
       child = BlocListener<AuthBloc, AuthState>(

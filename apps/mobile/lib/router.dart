@@ -37,6 +37,7 @@ GoRouter createRouter({
   required ProposalRepository repository,
   required AuthBloc authBloc,
   OfflineStore? offlineStore,
+  OutboxSyncer? outboxSyncer,
   VoidCallback? onSimulateError,
   ValueListenable<ThemeMode>? themeMode,
   VoidCallback? onToggleTheme,
@@ -81,7 +82,11 @@ GoRouter createRouter({
             currentRole: _currentRole(authBloc),
             offlineStore: offlineStore,
           )..add(const ProposalsRequested()),
-          child: _RuleErrorListener(child: child),
+          child: _OutboxBridge(
+            syncer: outboxSyncer,
+            userId: _currentUser(authBloc),
+            child: _RuleErrorListener(child: child),
+          ),
         );
       },
       routes: [
@@ -130,6 +135,84 @@ Role _currentRole(AuthBloc authBloc) {
   final state = authBloc.state;
   if (state is Authenticated) return state.user.role;
   throw StateError('Ruta sobe bez prijave.');
+}
+
+/// Most izmedju reda operacija i ekrana sobe (KT3):
+/// * kad se soba uspe osvezila sa servera a u redu ima `pending` operacija,
+///   odmah pokusa slanje — povratak veze ne ceka tajmer;
+/// * kad slanje nesto resi (`OutboxSyncer.resolved`), soba se osvezi da bi
+///   prikazala poslatu promenu (npr. nov predlog vise nije samo u redu).
+/// Bez syncera (testovi bez reda) je providan.
+class _OutboxBridge extends StatefulWidget {
+  const _OutboxBridge({
+    required this.syncer,
+    required this.userId,
+    required this.child,
+  });
+
+  final OutboxSyncer? syncer;
+  final UserId userId;
+  final Widget child;
+
+  @override
+  State<_OutboxBridge> createState() => _OutboxBridgeState();
+}
+
+class _OutboxBridgeState extends State<_OutboxBridge> {
+  ProposalListBloc? _bloc;
+  StreamSubscription<ProposalListState>? _stateSub;
+  StreamSubscription<int>? _resolvedSub;
+  DateTime? _lastTryAt;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bloc = context.read<ProposalListBloc>();
+    if (!identical(bloc, _bloc)) {
+      _stateSub?.cancel();
+      _bloc = bloc;
+      _stateSub = bloc.stream.listen(_onBlocState);
+    }
+    final syncer = widget.syncer;
+    if (!identical(syncer, _syncer)) {
+      _resolvedSub?.cancel();
+      _syncer = syncer;
+      _resolvedSub = syncer?.resolved.listen((_) {
+        final target = _bloc;
+        if (target != null && !target.isClosed) {
+          target.add(const ProposalsRequested());
+        }
+      });
+    }
+  }
+
+  OutboxSyncer? _syncer;
+
+  @override
+  void dispose() {
+    _stateSub?.cancel();
+    _resolvedSub?.cancel();
+    super.dispose();
+  }
+
+  void _onBlocState(ProposalListState state) {
+    final syncer = widget.syncer;
+    if (syncer == null) return;
+    final (SyncStatus sync, List<PendingOperation> outbox) = switch (state) {
+      ProposalsLoaded(:final sync, :final outbox) => (sync, outbox),
+      ProposalsEmpty(:final sync, :final outbox) => (sync, outbox),
+      _ => (const SyncStatus(), const <PendingOperation>[]),
+    };
+    final at = sync.refreshedAt;
+    if (sync.failure != null || at == null) return;
+    if (!outbox.any((o) => o.status == OutboxStatus.pending)) return;
+    if (_lastTryAt == at) return;
+    _lastTryAt = at;
+    unawaited(syncer.flushFor(widget.userId));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Prekrsaj pravila (`ruleError`) i serversko odbijanje (`reason` iz

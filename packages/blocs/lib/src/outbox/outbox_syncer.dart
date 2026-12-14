@@ -15,6 +15,7 @@
 //
 // Raspored poziva (pri pokretanju, na povratku veze, tajmer) nije ovde:
 // syncer je cist Dart i testira se bez sata i bez mreze.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:radioroom_contract/radioroom_contract.dart';
@@ -41,6 +42,13 @@ final class OutboxSyncer {
 
   bool _flushing = false;
 
+  final _resolved = StreamController<int>.broadcast();
+
+  /// Emituje broj resenih operacija (poslate ili odbijene) posle svakog
+  /// prolaza koji je nesto resio: ekran sobe tada osvezi podatke, a red se
+  /// promenio kroz `watchOutboxForUser`.
+  Stream<int> get resolved => _resolved.stream;
+
   /// Salje sve `pending` operacije korisnika [userId] koje su dospele po
   /// pravilu ponavljanja, redom nastanka. Vraca broj operacija koje su
   /// resene u ovom prolazu (poslate ili odbijene) — po njemu pozivalac
@@ -59,6 +67,7 @@ final class OutboxSyncer {
         if (outcome == _AttemptOutcome.retryLater) break;
         resolved++;
       }
+      if (resolved > 0) _resolved.add(resolved);
       return resolved;
     } on Exception {
       // Port nije dostupan (kvar baze): sledeci prolaz ce pokusati ponovo.
@@ -67,6 +76,9 @@ final class OutboxSyncer {
       _flushing = false;
     }
   }
+
+  /// Zatvara tok rezolucija (kraj aplikacije u produkciji, teardown u testu).
+  Future<void> dispose() => _resolved.close();
 
   Future<_AttemptOutcome> _attempt(
     PendingOperation operation,
