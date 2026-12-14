@@ -6,4 +6,5 @@ library;
 
 export 'src/proposal_status_chip.dart';
 export 'src/rule_messages.dart';
+export 'src/sync_indicator.dart';
 export 'src/theme.dart';

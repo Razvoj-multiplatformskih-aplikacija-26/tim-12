@@ -11,7 +11,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
+import 'package:radioroom_ui/radioroom_ui.dart';
 
+import '../../shared/sync_failure_text.dart';
 import 'tabs/now_tab.dart';
 import 'tabs/proposal_list_screen.dart';
 import 'tabs/search_tab.dart';
@@ -122,6 +124,27 @@ class _RoomShellState extends State<RoomShell>
             builder: (_, title) => Text(title),
           ),
           actions: [
+            // Stanje veze i vreme osvezavanja (KT3): podaci mogu biti iz
+            // lokalnog kesa kad mreze nema.
+            BlocSelector<ProposalListBloc, ProposalListState, SyncStatus?>(
+              selector: (state) => switch (state) {
+                ProposalsLoaded(:final sync) ||
+                ProposalsEmpty(:final sync) =>
+                  sync,
+                _ => null,
+              },
+              builder: (_, sync) => sync == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Center(
+                        child: SyncIndicator(
+                          refreshedAt: sync.refreshedAt,
+                          failureText: syncFailureText(sync),
+                        ),
+                      ),
+                    ),
+            ),
             // Meni postoji kad ima bar jedna stavka: tema uvek (ako je
             // dat prekidac), okidac greske samo uz dati okidac.
             if (widget.onToggleTheme != null ||

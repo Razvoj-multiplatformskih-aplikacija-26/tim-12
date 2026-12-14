@@ -170,4 +170,6 @@ Lokalna baza je drift/SQLite u mobilnoj aplikaciji, iza porta `OfflineStore` u `
 
 Podaci prijave (keš) se na odjavi brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
 
-Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša i ožičenje idu u `kt3/cache`, red i tačno-jednom u `kt3/outbox`, sukob u `kt3/conflict`.
+Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša (`kt3/cache`) je ožičen — ekrani sobe, detalja i liste soba podatke dobijaju iz lokalne baze kroz tok, odgovori servera se u bazu upisuju pre prikaza, a bez mreže poslednji snimak ostaje uz indikator stanja veze i vremena poslednjeg osvežavanja (razlog razlikuje „nema veze" od „server odbio"). Red operacija i tačno-jednom idu u `kt3/outbox`, sukob u `kt3/conflict`.
+
+**Provera rada bez mreže** (emulator): pokreni sistem kao u KT2 sekciji, uđi u sobu (baza se puni), pa zaustavi server (`docker compose stop server`) i ponovo uđi u sobu — podaci ostaju iz keša, indikator u vrhu sobe pokazuje „Nema veze sa serverom · od HH:mm". Ponovnim ulaskom posle `docker compose start server` podaci se osveže. Isto važi i na telefonu (isključi Wi-Fi/mobilne podatke).

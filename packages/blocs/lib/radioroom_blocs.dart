@@ -14,6 +14,7 @@ export 'src/ports/proposal_repository.dart';
 export 'src/ports/offline_store.dart';
 export 'src/ports/room_snapshot.dart';
 export 'src/ports/server_rejected.dart';
+export 'src/ports/sync_status.dart';
 export 'src/auth/auth_bloc.dart';
 export 'src/auth/auth_event.dart';
 export 'src/auth/auth_repository.dart';

@@ -6,6 +6,8 @@
 import 'package:equatable/equatable.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
+import '../ports/offline_store.dart';
+
 sealed class ProposalListEvent extends Equatable {
   const ProposalListEvent();
 
@@ -46,4 +48,18 @@ final class ProposalWithdrawn extends ProposalListEvent {
 
   @override
   List<Object?> get props => [proposalId];
+}
+
+/// Interni dogadjaj (KT3): novi snimak je stigao iz lokalne baze kroz tok
+/// `OfflineStore.watchRoom`. Ekran ga nikad ne salje — pretplata u Bloc-u
+/// ga pretvara u stanje, da tok podataka i dalje ide kroz dogadjaje.
+/// Nosi i vreme osvezavanja iz baze, da prvi prikaz iz kesa odmah zna
+/// koliko su podaci stari.
+final class CacheSnapshotArrived extends ProposalListEvent {
+  const CacheSnapshotArrived(this.cached);
+
+  final CachedRoomSnapshot cached;
+
+  @override
+  List<Object?> get props => [cached];
 }
