@@ -63,3 +63,15 @@ final class CacheSnapshotArrived extends ProposalListEvent {
   @override
   List<Object?> get props => [cached];
 }
+
+/// Interni dogadjaj (KT3): red operacija korisnika se promenio (upis bez
+/// mreze, slanje, odbijanje) — pretplata na `watchOutboxForUser` ga salje.
+/// Ekran ga nikad ne salje.
+final class OutboxArrived extends ProposalListEvent {
+  const OutboxArrived(this.outbox);
+
+  final List<PendingOperation> outbox;
+
+  @override
+  List<Object?> get props => [outbox];
+}

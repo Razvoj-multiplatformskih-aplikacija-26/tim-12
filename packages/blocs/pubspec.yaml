@@ -18,6 +18,10 @@ dependencies:
   # (`ServerRejected`), bez teksta poruke.
   radioroom_contract:
     path: ../contract
+  # Prevod domena u DTO i nazad: payload operacije u redu je isti DTO JSON
+  # koji ide i online (`CreateProposalRequest`), bez dupliranja prevoda.
+  radioroom_mapping:
+    path: ../mapping
   bloc: ^9.2.1
   equatable: ^3.0.0
 

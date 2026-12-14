@@ -18,11 +18,21 @@
 // mreze poslednji snimak ostaje na ekranu, samo se `sync` u stanju menja
 // u razlog neuspeha. Bez store-a (backoffice, postojeci testovi) tok je
 // nepromenjen: port -> stanje direktno, `sync` prazan.
+//
+// KT3 (celina 3, red operacija): kad je poslednje osvezavanje palo zbog
+// mreze (`RefreshFailure.noConnection`), predlog i povlacenje ne idu na
+// server nego u trajni red sa kljucem idempotencije (stanje nosi `outbox`
+// za prikaz „Ceka slanje"). Isto vazi i kad online poziv padne tehnicki u
+// letu: ista operacija sa ISTIM kljucem i ISTIM payload-om ide u red, pa
+// je ponovni pokusaj na serveru idempotentan. Glas ostaje samo uz mrezu —
+// rok runde odlucuje server i zakasneo glas se odbacuje.
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
+import '../outbox/idempotency_key.dart';
+import '../outbox/outbox_payload.dart';
 import '../ports/offline_store.dart';
 import '../ports/proposal_repository.dart';
 import '../ports/room_snapshot.dart';
@@ -58,6 +68,7 @@ final class ProposalListBloc
           _onWithdrawn(proposalId, emit),
         CacheSnapshotArrived(:final cached) =>
           _onCacheArrived(cached, emit),
+        OutboxArrived(:final outbox) => _onOutboxArrived(outbox, emit),
       },
       transformer: (events, mapper) => events.asyncExpand(mapper),
     );
@@ -80,6 +91,19 @@ final class ProposalListBloc
           add(CacheSnapshotArrived(cached));
         }
       });
+      // Tok reda operacija: upis bez mreze, slanje i odbijanje menjaju
+      // `outbox` u stanju bez posezne akcije ekrana. Pocetna emisija se
+      // preskace (kao kod kesa): `ProposalsRequested` red cita sam, a
+      // odlozena pocetna prazna lista bi pregazila upravo upisanu
+      // operaciju.
+      var skipFirstOutbox = true;
+      _outboxSub = store.watchOutboxForUser(_currentUser).listen((outbox) {
+        if (skipFirstOutbox) {
+          skipFirstOutbox = false;
+          return;
+        }
+        if (!isClosed) add(OutboxArrived(outbox));
+      });
     }
   }
 
@@ -91,13 +115,19 @@ final class ProposalListBloc
   final OfflineStore? _offlineStore;
 
   StreamSubscription<RoomSnapshot?>? _cacheSub;
+  StreamSubscription<List<PendingOperation>>? _outboxSub;
 
   /// Ishod poslednjeg osvezavanja; bez store-a zauvek prazan.
   SyncStatus _sync = const SyncStatus();
 
+  /// Red operacija korisnika za ovu sobu (sve vrste i svi statusi): cita se
+  /// na ucitavanju i prati kroz `watchOutboxForUser`.
+  List<PendingOperation> _outbox = const [];
+
   @override
   Future<void> close() async {
     await _cacheSub?.cancel();
+    await _outboxSub?.cancel();
     return super.close();
   }
 
@@ -119,6 +149,7 @@ final class ProposalListBloc
     var hasData = false;
     final store = _offlineStore;
     if (store != null) {
+      _outbox = await store.outboxForUser(_currentUser);
       final cached = await store.readRoom(_roomId);
       if (cached != null) {
         _sync = SyncStatus(refreshedAt: cached.refreshedAt);
@@ -171,8 +202,10 @@ final class ProposalListBloc
   ) {
     // Zastareo u odnosu na vec prikazano: tok moze da kasni (upis pa
     // citanje), a novije stanje sa servera vec je na ekranu — ne vraca ga.
+    // Isto vreme znaci da je to nas sopstveni upis koji je vec emitovan
+    // direktno iz akcije, pa ni on ne treba ponovo preko toka.
     final shownAt = _sync.refreshedAt;
-    if (shownAt != null && cached.refreshedAt.isBefore(shownAt)) return;
+    if (shownAt != null && !cached.refreshedAt.isAfter(shownAt)) return;
     final snapshot = cached.snapshot;
     _sync = SyncStatus(refreshedAt: cached.refreshedAt);
     final current = state;
@@ -184,15 +217,39 @@ final class ProposalListBloc
           ruleError: current.ruleError,
           lastAdded: current.lastAdded,
           sync: _sync,
+          outbox: _outbox,
         ),
       );
       return;
     }
     if (current is ProposalsEmpty && current.snapshot == snapshot) {
-      emit(ProposalsEmpty(snapshot, sync: _sync));
+      emit(ProposalsEmpty(snapshot, sync: _sync, outbox: _outbox));
       return;
     }
     emit(_stateFor(snapshot));
+  }
+
+  /// Red operacija se promenio (upis bez mreze, slanje, odbijanje): stanje
+  /// sa podacima se ponovo emituje sa novim redom, a kontekst poslednje
+  /// akcije (`ruleError`/`lastAdded`) ostaje kao pri dolasku iz kesa.
+  void _onOutboxArrived(
+    List<PendingOperation> outbox,
+    Emitter<ProposalListState> emit,
+  ) {
+    _outbox = outbox;
+    final current = state;
+    switch (current) {
+      case ProposalsLoaded(:final snapshot, :final ruleError, :final lastAdded):
+        emit(_stateFor(snapshot, ruleError: ruleError, lastAdded: lastAdded));
+      case ProposalsEmpty(:final snapshot):
+        emit(_stateFor(snapshot));
+      case ProposalsInitial() ||
+          ProposalsLoading() ||
+          ProposalsError():
+        // Nema podataka za prikaz: red ce uci u prvo stanje sa podacima
+        // (`_stateFor` cita `_outbox`).
+        break;
+    }
   }
 
   /// Ucitava sobu sa servera i, kad ima baza, upisuje je u kes pre
@@ -240,11 +297,32 @@ final class ProposalListBloc
       return;
     }
 
+    final store = _offlineStore;
+    final payload = proposeSongPayload(song);
+    if (store != null && _sync.failure == RefreshFailure.noConnection) {
+      // Nema veze (poslednje osvezavanje je palo zbog mreze): predlog ide
+      // pravo u red, ekran ga odmah vidi kao "Ceka slanje".
+      await _enqueue(
+        store,
+        emit,
+        snapshot,
+        kind: OutboxKind.proposeSong,
+        payloadJson: payload,
+      );
+      return;
+    }
+
+    // Online poziv nosi kljuc idempotencije kad ima baze: ako mreza padne
+    // u letu, ista operacija (isti kljuc, isti payload) ide u red i
+    // ponovni pokusaj na serveru ne pravi drugi predlog. Bez baze
+    // (backoffice, testovi) ponasanje je staro — bez kljuca.
+    final key = store == null ? null : newIdempotencyKey();
     try {
       final proposal = await _repository.propose(
         roomId: _roomId,
         song: song,
         proposedBy: _currentUser,
+        idempotencyKey: key,
       );
       final added = RoomSnapshot(
         room: snapshot.room,
@@ -263,6 +341,53 @@ final class ProposalListBloc
       );
     } on ServerRejected catch (rejected) {
       await _onRejected(rejected, emit);
+    } on Exception {
+      if (store != null && key != null) {
+        // Mreza je pala u letu: stanje veze je sada "nema veze", pa
+        // sledece akcije idu pravo u red dok se veza ne vrati.
+        _sync = SyncStatus(
+          refreshedAt: _sync.refreshedAt,
+          failure: RefreshFailure.noConnection,
+        );
+        await _enqueue(
+          store,
+          emit,
+          snapshot,
+          kind: OutboxKind.proposeSong,
+          payloadJson: payload,
+          idempotencyKey: key,
+        );
+      } else {
+        emit(const ProposalsError());
+      }
+    }
+  }
+
+  /// Upisuje operaciju u trajni red bez mreze i odmah osvezava stanje
+  /// (red kroz tok stize kao `OutboxArrived`, a citamo ga i ovde da
+  /// stanje bude tacno i bez cekanja toka). Tehnicki kvar upisa u bazu
+  /// je greska ekrana — operacija tada nije sacuvana.
+  Future<void> _enqueue(
+    OfflineStore store,
+    Emitter<ProposalListState> emit,
+    RoomSnapshot snapshot, {
+    required OutboxKind kind,
+    required String payloadJson,
+    String? idempotencyKey,
+  }) async {
+    try {
+      await store.enqueue(
+        PendingOperation(
+          idempotencyKey: idempotencyKey ?? newIdempotencyKey(),
+          userId: _currentUser,
+          roomId: _roomId,
+          kind: kind,
+          payloadJson: payloadJson,
+          createdAt: _clock(),
+        ),
+      );
+      _outbox = await store.outboxForUser(_currentUser);
+      emit(_stateFor(snapshot));
     } on Exception {
       emit(const ProposalsError());
     }
@@ -330,10 +455,25 @@ final class ProposalListBloc
       return;
     }
 
+    final store = _offlineStore;
+    final payload = withdrawProposalPayload(proposalId);
+    if (store != null && _sync.failure == RefreshFailure.noConnection) {
+      await _enqueue(
+        store,
+        emit,
+        snapshot,
+        kind: OutboxKind.withdrawProposal,
+        payloadJson: payload,
+      );
+      return;
+    }
+
+    final key = store == null ? null : newIdempotencyKey();
     try {
       final withdrawn = await _repository.withdrawProposal(
         roomId: _roomId,
         proposalId: proposalId,
+        idempotencyKey: key,
       );
       final after = RoomSnapshot(
         room: snapshot.room,
@@ -349,7 +489,22 @@ final class ProposalListBloc
     } on ServerRejected catch (rejected) {
       await _onRejected(rejected, emit);
     } on Exception {
-      emit(const ProposalsError());
+      if (store != null && key != null) {
+        _sync = SyncStatus(
+          refreshedAt: _sync.refreshedAt,
+          failure: RefreshFailure.noConnection,
+        );
+        await _enqueue(
+          store,
+          emit,
+          snapshot,
+          kind: OutboxKind.withdrawProposal,
+          payloadJson: payload,
+          idempotencyKey: key,
+        );
+      } else {
+        emit(const ProposalsError());
+      }
     }
   }
 
@@ -390,7 +545,7 @@ final class ProposalListBloc
   }) {
     final effectiveSync = sync ?? _sync;
     if (snapshot.proposals.isEmpty) {
-      return ProposalsEmpty(snapshot, sync: effectiveSync);
+      return ProposalsEmpty(snapshot, sync: effectiveSync, outbox: _outbox);
     }
     return ProposalsLoaded(
       snapshot: snapshot,
@@ -402,6 +557,7 @@ final class ProposalListBloc
       ruleError: ruleError,
       lastAdded: lastAdded,
       sync: effectiveSync,
+      outbox: _outbox,
     );
   }
 
