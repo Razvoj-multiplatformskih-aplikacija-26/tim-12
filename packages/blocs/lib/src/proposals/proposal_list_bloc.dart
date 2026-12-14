@@ -435,7 +435,18 @@ final class ProposalListBloc
     } on ServerRejected catch (rejected) {
       await _onRejected(rejected, emit);
     } on Exception {
-      emit(const ProposalsError());
+      // Glasanje je namerno samo uz mrezu (KT3): ne ulazi u red, ali sa
+      // kesom ne brise ekran sobe — poslednji snimak ostaje uz indikator
+      // "Nema veze sa serverom".
+      if (_offlineStore != null) {
+        _sync = SyncStatus(
+          refreshedAt: _sync.refreshedAt,
+          failure: RefreshFailure.noConnection,
+        );
+        emit(_stateFor(snapshot, sync: _sync));
+      } else {
+        emit(const ProposalsError());
+      }
     }
   }
 

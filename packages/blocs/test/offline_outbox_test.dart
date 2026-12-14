@@ -375,5 +375,46 @@ void main() {
       final error = await bloc.stream.firstWhere((s) => s is ProposalsError);
       expect(error, isA<ProposalsError>());
     });
+
+    blocTest<ProposalListBloc, ProposalListState>(
+      'glasanje bez mreze zadrzava kesirani snimak uz noConnection umesto ProposalsError',
+      build: () => build(
+        FakeOfflineStore(
+          snapshots: {
+            _roomId: CachedRoomSnapshot(
+              snapshot: _snapshot([
+                _proposal('p-vote').withStatus(const InVoting()),
+              ]),
+              refreshedAt: _cachedAt,
+            ),
+          },
+        ),
+      ),
+      setUp: () {
+        stubLoadThrows();
+        when(
+          () => repository.vote(
+            roundId: any(named: 'roundId'),
+            proposalId: any(named: 'proposalId'),
+            voterId: any(named: 'voterId'),
+          ),
+        ).thenThrow(Exception('mreza'));
+      },
+      act: (bloc) => bloc
+        ..add(const ProposalsRequested())
+        ..add(const VoteCast(ProposalId('p-vote'))),
+      expect: () => [
+        isA<ProposalsLoaded>(),
+        isA<ProposalsLoaded>().having(
+          (s) => s.sync.failure,
+          'sync.failure',
+          RefreshFailure.noConnection,
+        ),
+      ],
+      verify: (bloc) {
+        expect(bloc.state, isA<ProposalsLoaded>());
+        expect((bloc.state as ProposalsLoaded).outbox, isEmpty);
+      },
+    );
   });
 }

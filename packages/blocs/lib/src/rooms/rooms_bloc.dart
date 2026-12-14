@@ -183,7 +183,15 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
         // Razlog je vec na ekranu uz "Pokusaj ponovo".
       }
     } on Exception {
-      emit(const RoomsError());
+      if (_offlineStore != null) {
+        _sync = SyncStatus(
+          refreshedAt: _sync.refreshedAt,
+          failure: RefreshFailure.noConnection,
+        );
+        emit(RoomsLoaded(rooms: rooms, sync: _sync));
+      } else {
+        emit(const RoomsError());
+      }
     }
   }
 

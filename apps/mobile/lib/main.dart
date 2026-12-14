@@ -48,8 +48,10 @@ void main() {
   authBloc = AuthBloc(
     repository: HttpAuthRepository(api),
     tokenStore: tokenStore,
-    // Obnova sacuvane sesije (`GET /auth/me`); bez tokena ili sa mrtvim
-    // tokenom cuvar ruta vodi na prijavu.
+    userStore: tokenStore,
+    // Obnova sacuvane sesije (`GET /auth/me`); bez mreze sa sacuvanim
+    // korisnikom ulazi sa kesom (KT3), bez tokena ili sa mrtvim tokenom
+    // cuvar ruta vodi na prijavu.
   )..add(const SessionRestored());
   // Rezim teme zivi ovde (sistemska/svetla/tamna); meni u vrhu sobe ga
   // menja kroz povratni poziv — ekrani i Bloc ga ne znaju.

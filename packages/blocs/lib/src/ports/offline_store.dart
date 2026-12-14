@@ -27,7 +27,7 @@ enum OutboxKind {
   /// `POST /rooms/:id/proposals` — telo je `CreateProposalRequest`.
   proposeSong,
 
-  /// `POST /rooms/:id/proposals/:pid/withdraw` — bez tela.
+  /// `POST /rooms/:id/proposals/:pid/withdraw` — telo je `{"proposalId": ...}`.
   withdrawProposal,
 }
 

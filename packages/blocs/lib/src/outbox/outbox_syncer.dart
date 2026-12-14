@@ -50,11 +50,14 @@ final class OutboxSyncer {
   Stream<int> get resolved => _resolved.stream;
 
   /// Salje sve `pending` operacije korisnika [userId] koje su dospele po
-  /// pravilu ponavljanja, redom nastanka. Vraca broj operacija koje su
-  /// resene u ovom prolazu (poslate ili odbijene) — po njemu pozivalac
-  /// zna da osvezi sobu. Vraca 0 kad nema sta da se posalje ili je drugi
-  /// prolaz vec u toku; ne baca (tehnicki kvar ostavlja operaciju u redu).
-  Future<int> flushFor(UserId userId) async {
+  /// pravilu ponavljanja, redom nastanka. Kad je [ignoreBackoff] true
+  /// (npr. soba se upravo uspesno osvezila, pa znamo da se veza vratila),
+  /// pokusava sve `pending` operacije odmah bez cekanja pauze. Vraca broj
+  /// operacija koje su resene u ovom prolazu (poslate ili odbijene) — po
+  /// njemu pozivalac zna da osvezi sobu. Vraca 0 kad nema sta da se posalje
+  /// ili je drugi prolaz vec u toku; ne baca (tehnicki kvar ostavlja
+  /// operaciju u redu).
+  Future<int> flushFor(UserId userId, {bool ignoreBackoff = false}) async {
     if (_flushing) return 0;
     _flushing = true;
     try {
@@ -62,7 +65,10 @@ final class OutboxSyncer {
       var resolved = 0;
       for (final operation in operations) {
         final now = _clock();
-        if (!isOutboxDue(operation, now)) continue;
+        final due = ignoreBackoff
+            ? operation.status == OutboxStatus.pending
+            : isOutboxDue(operation, now);
+        if (!due) continue;
         final outcome = await _attempt(operation, now);
         if (outcome == _AttemptOutcome.retryLater) break;
         resolved++;

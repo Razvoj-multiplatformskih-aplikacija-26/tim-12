@@ -264,20 +264,22 @@ Future<void> setRoomStatus(Session tx, RoomId id, RoomStatus status) async {
 /// telo doslovno kako je poslato.
 typedef IdempotencyRecord = ({String requestHash, int status, String body});
 
-/// Trazi sacuvan odgovor za kljuc korisnika; `null` kad kljuc jos nije
-/// iskoriscen. Kljuc je vezan za korisnika: isti string drugog korisnika je
-/// druga operacija i ne vidi tudji odgovor.
+/// Trazi sacuvan odgovor za kljuc korisnika koji nije stariji od [cutoff];
+/// `null` kad kljuc jos nije iskoriscen ili je istekao. Kljuc je vezan za
+/// korisnika: isti string drugog korisnika je druga operacija i ne vidi
+/// tudji odgovor.
 Future<IdempotencyRecord?> findIdempotency(
   Session db, {
   required UserId userId,
   required String key,
+  required DateTime cutoff,
 }) async {
   final rows = await db.execute(
     Sql.named(
       'SELECT request_hash, status, body FROM idempotency_keys '
-      'WHERE user_id = @user AND key = @key',
+      'WHERE user_id = @user AND key = @key AND created_at > @cutoff',
     ),
-    parameters: {'user': userId.value, 'key': key},
+    parameters: {'user': userId.value, 'key': key, 'cutoff': cutoff},
   );
   if (rows.isEmpty) return null;
   final row = rows.single;
@@ -288,7 +290,8 @@ Future<IdempotencyRecord?> findIdempotency(
   );
 }
 
-/// Upisuje odgovor pod kljucem korisnika (u transakciji operacije).
+/// Upisuje odgovor pod kljucem korisnika (u transakciji operacije). Ako je
+/// stari zapis pod istim kljucem istekao, zamenjuje ga novim.
 Future<void> saveIdempotency(
   Session tx, {
   required UserId userId,
@@ -302,7 +305,12 @@ Future<void> saveIdempotency(
     Sql.named(
       'INSERT INTO idempotency_keys '
       '(user_id, key, request_hash, status, body, created_at) '
-      'VALUES (@user, @key, @hash, @status, @body, @at)',
+      'VALUES (@user, @key, @hash, @status, @body, @at) '
+      'ON CONFLICT (user_id, key) DO UPDATE SET '
+      'request_hash = EXCLUDED.request_hash, '
+      'status = EXCLUDED.status, '
+      'body = EXCLUDED.body, '
+      'created_at = EXCLUDED.created_at',
     ),
     parameters: {
       'user': userId.value,

@@ -208,7 +208,7 @@ class _OutboxBridgeState extends State<_OutboxBridge> {
     if (!outbox.any((o) => o.status == OutboxStatus.pending)) return;
     if (_lastTryAt == at) return;
     _lastTryAt = at;
-    unawaited(syncer.flushFor(widget.userId));
+    unawaited(syncer.flushFor(widget.userId, ignoreBackoff: true));
   }
 
   @override

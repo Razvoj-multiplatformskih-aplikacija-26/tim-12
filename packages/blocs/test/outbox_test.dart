@@ -389,5 +389,35 @@ void main() {
       expect(store.outboxNow, hasLength(1));
       expect(store.outboxNow.single.idempotencyKey, 'tudj');
     });
+
+    test('ignoreBackoff salje odmah iako pauza ponavljanja jos traje', () async {
+      final store = FakeOfflineStore(
+        outbox: [
+          _op(
+            key: 'kljuc-brzo',
+            attempts: 4,
+            lastAttemptAt: _now,
+          ),
+        ],
+      );
+      when(
+        () => repository.propose(
+          roomId: any(named: 'roomId'),
+          song: any(named: 'song'),
+          proposedBy: any(named: 'proposedBy'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+        ),
+      ).thenAnswer((_) async => _proposal());
+
+      // 2 sekunde kasnije (pauza je 5 min): obican prolaz preskace,
+      // ignoreBackoff (povratak veze) salje odmah.
+      final soon = _now.add(const Duration(seconds: 2));
+      expect(await syncerWith(store, at: soon).flushFor(_user), 0);
+      expect(
+        await syncerWith(store, at: soon).flushFor(_user, ignoreBackoff: true),
+        1,
+      );
+      expect(store.outboxNow, isEmpty);
+    });
   });
 }

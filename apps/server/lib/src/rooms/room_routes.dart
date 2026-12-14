@@ -49,6 +49,11 @@ const maxSongFieldLength = 200;
 /// Najduzi kljuc idempotencije (`Idempotency-Key`); klijent salje UUID.
 const maxIdempotencyKeyLength = 200;
 
+/// Koliko dugo server pamti odgovor pod `Idempotency-Key` (KT3, stavka 2):
+/// 24 sata pokriva celu zurku i sutrasnji povratak mreze bez gomilanja
+/// starih kljuceva zauvek.
+const idempotencyKeyTtl = Duration(hours: 24);
+
 final class RoomRoutes {
   RoomRoutes({
     required this.db,
@@ -359,25 +364,36 @@ final class RoomRoutes {
 
     // Brzi put: ponovljeni zahtev ne otvara transakciju ni zakljucava sobu.
     if (key != null) {
+      final cutoff = _clock().subtract(idempotencyKeyTtl);
       final saved = await db.run(
-        (session) => findIdempotency(session, userId: user.id, key: key),
+        (session) => findIdempotency(
+          session,
+          userId: user.id,
+          key: key,
+          cutoff: cutoff,
+        ),
       );
       if (saved != null) return _replay(saved, requestHash);
     }
 
     return db.runTx((tx) async {
+      final now = _clock();
       if (key != null) {
         // Kljuc se zakljucava pre sobe: isti kljuc istog korisnika ide
         // redom i kad zahtevi gadjaju razlicite sobe, pa drugi zahtev
         // vidi sacuvan odgovor umesto da napravi drugi efekat.
         await lockIdempotencyKey(tx, userId: user.id, key: key);
-        final saved = await findIdempotency(tx, userId: user.id, key: key);
+        final saved = await findIdempotency(
+          tx,
+          userId: user.id,
+          key: key,
+          cutoff: now.subtract(idempotencyKeyTtl),
+        );
         if (saved != null) return _replay(saved, requestHash);
       }
       if (await lockRoom(tx, roomId) == null) {
         return errorResponse(ErrorCodes.roomNotFound);
       }
-      final now = _clock();
       var view = (await loadRoomView(tx, roomId))!;
       if (await closeExpiredRound(
         tx,
