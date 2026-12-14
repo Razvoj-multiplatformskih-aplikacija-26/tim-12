@@ -95,6 +95,7 @@ final class FakeModerationRepository implements ProposalRepository {
   Future<Proposal> withdrawProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   }) => removeProposal(roomId: roomId, proposalId: proposalId);
 
   @override
@@ -121,6 +122,7 @@ final class FakeModerationRepository implements ProposalRepository {
     required RoomId roomId,
     required Song song,
     required UserId proposedBy,
+    String? idempotencyKey,
   }) =>
       throw UnimplementedError('Backoffice ne predlaze pesme.');
 

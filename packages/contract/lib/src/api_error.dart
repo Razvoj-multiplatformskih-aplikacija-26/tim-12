@@ -89,6 +89,9 @@ abstract final class ErrorCodes {
   static const proposalNotFound = 'proposal_not_found';
   static const catalogUnavailable = 'catalog_unavailable';
 
+  // Idempotencija (KT3): isti `Idempotency-Key` sa drugim telom zahteva.
+  static const idempotencyKeyConflict = 'idempotency_key_conflict';
+
   /// Zamena za nepoznat kôd ili odgovor bez koda.
   static const unknown = 'unknown_error';
 
@@ -115,12 +118,14 @@ abstract final class ErrorCodes {
     roomNotFound,
     proposalNotFound,
     catalogUnavailable,
+    idempotencyKeyConflict,
     unknown,
   };
 
   /// HTTP status kojim server salje [code]: 400 los zahtev, 401 bez vazece
-  /// prijave, 403 prava, 404 nepostojeci zapis, 409 vec upisan glas, 422
-  /// ostala pravila, 503 spoljni servis. Nepoznat kôd je 500.
+  /// prijave, 403 prava, 404 nepostojeci zapis, 409 vec upisan glas ili
+  /// iskoriscen kljuc sa drugim telom, 422 ostala pravila, 503 spoljni
+  /// servis. Nepoznat kôd je 500.
   static int httpStatus(String code) => switch (code) {
     badRequest => 400,
     invalidCredentials || unauthenticated || sessionExpired => 401,
@@ -129,7 +134,7 @@ abstract final class ErrorCodes {
     actionNotAllowed ||
     notOwnProposal => 403,
     roomNotFound || proposalNotFound => 404,
-    alreadyVotedInRound => 409,
+    alreadyVotedInRound || idempotencyKeyConflict => 409,
     tooManyActiveProposals ||
     recentlyPlayedSong ||
     invalidVoteTarget ||

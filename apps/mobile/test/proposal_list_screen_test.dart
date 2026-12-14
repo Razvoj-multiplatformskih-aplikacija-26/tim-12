@@ -37,6 +37,7 @@ final class _TestRepository implements ProposalRepository {
     required RoomId roomId,
     required Song song,
     required UserId proposedBy,
+    String? idempotencyKey,
   }) => throw UnimplementedError();
 
   @override
@@ -59,6 +60,7 @@ final class _TestRepository implements ProposalRepository {
   Future<Proposal> withdrawProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   }) => throw UnimplementedError();
 
   @override

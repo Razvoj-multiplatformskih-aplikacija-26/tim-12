@@ -65,6 +65,7 @@ final class FakeProposalRepository implements ProposalRepository {
     required RoomId roomId,
     required Song song,
     required UserId proposedBy,
+    String? idempotencyKey,
   }) async {
     await _request();
     final proposal = Proposal(
@@ -128,6 +129,7 @@ final class FakeProposalRepository implements ProposalRepository {
   Future<Proposal> withdrawProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   }) => removeProposal(roomId: roomId, proposalId: proposalId);
 
   @override
