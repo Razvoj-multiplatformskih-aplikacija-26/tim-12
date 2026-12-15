@@ -115,6 +115,14 @@ void main() {
     );
   });
 
+  test('nema veze i odbijanje servera imaju razlicitu poruku', () {
+    expect(failureMessage(null), startsWith('Nema veze sa serverom.'));
+    expect(
+      failureMessage(const ApiError(code: ErrorCodes.invalidCredentials)),
+      'Neispravno korisničko ime ili lozinka. Probaj ponovo.',
+    );
+  });
+
   test('soba koja nije otvorena: poruka po stanju', () {
     expect(
       ruleMessage(const RoomNotOpen(status: RoomClosed())),

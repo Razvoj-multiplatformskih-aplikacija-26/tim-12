@@ -19,6 +19,7 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 
 import '../../paths.dart';
 import '../shared/proposal_labels.dart';
+import '../shared/room_error_view.dart';
 import '../shared/vote_confirmation.dart';
 
 /// Stub katalog za KT1 (bez servera i Spotify API-ja): par pesama kojih
@@ -75,9 +76,7 @@ class _SearchTabState extends State<SearchTab> {
           ProposalsInitial() || ProposalsLoading() => const Center(
               child: CircularProgressIndicator(),
             ),
-          ProposalsError() => const Center(
-              child: Text('Pretraga trenutno nije dostupna.'),
-            ),
+          ProposalsError(:final reason) => RoomErrorView(reason: reason),
           ProposalsEmpty(:final snapshot) => _Results(
             snapshot: snapshot,
             tally: const {},

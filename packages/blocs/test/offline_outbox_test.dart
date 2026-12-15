@@ -93,6 +93,33 @@ void main() {
   void stubLoadThrows() =>
       when(() => repository.loadRoom(any())).thenThrow(Exception('mreza'));
 
+  test('glas bez mreze: svaki neuspeh se kaze korisniku, nista u red', () async {
+    final store = storeWithCache();
+    stubLoadThrows();
+    when(
+      () => repository.vote(
+        roundId: _round.id,
+        proposalId: const ProposalId('p-old'),
+        voterId: _user,
+      ),
+    ).thenThrow(Exception('mreza'));
+    final bloc = build(store)..add(const ProposalsRequested());
+    addTearDown(bloc.close);
+    await pumpEventQueue();
+    var messages = 0;
+    bloc.stream.listen((s) {
+      if (s is ProposalsLoaded && s.voteUnsent) messages++;
+    });
+
+    bloc.add(const VoteCast(ProposalId('p-old')));
+    await pumpEventQueue();
+    bloc.add(const VoteCast(ProposalId('p-old')));
+    await pumpEventQueue();
+
+    expect(messages, 2);
+    expect(store.outboxNow, isEmpty);
+  });
+
   group('izmene koje mogu da se sukobe', () {
     final winner = _proposal('p7').withStatus(const Winner());
     final snapshot = _snapshot([winner]);
@@ -471,6 +498,7 @@ void main() {
           'sync.failure',
           RefreshFailure.noConnection,
         ),
+        isA<ProposalsLoaded>().having((s) => s.voteUnsent, 'voteUnsent', true),
       ],
       verify: (bloc) {
         expect(bloc.state, isA<ProposalsLoaded>());

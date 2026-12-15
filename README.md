@@ -158,7 +158,7 @@ Server rute (`apps/server`, Relic 1.2.0): `GET /health`, `POST /auth/login|logou
 
 Bez mreže najduže stoji posao **slušaoca u mobilnoj aplikaciji**: telefon nosi na žurku, u prostor gde signal puca, i tamo predlaže pesme dok sluša. Taj posao bez veze mora da može: da vidi sobu i predloge (poslednje stanje), da napiše predlog pesme i da povuče svoj predlog — sve to će mreža proslediti serveru kad se vrati, bez gubitka. Isti podaci postoje na više uređaja (slušaoci u sobi, moderator u backoffice-u), a šta ko sme na njima odlučuje i dalje server po istim pravilima iz domena.
 
-Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz žičanu/zidnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema samo kaže da veze nema; ništa ne glumi.
+Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz žičanu/zidnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema kaže „Nema veze sa serverom" i nudi ponovni pokušaj; ništa ne glumi.
 
 Iz istog razloga **glasanje namerno radi samo uz mrežu**: rok runde određuje server, a glas posle isteka runde se odbacuje — glasanje bez mreže "za svaki slučaj" bilo bi tiho izgubljeno ili, gore, važilo po satu telefona. Predlog i povlačenje smeju da kasne (ulaze u sledeću otvorenu rundu; povlačenje proverava server), glasanje ne sme.
 
@@ -170,7 +170,7 @@ Lokalna baza je drift/SQLite u mobilnoj aplikaciji, iza porta `OfflineStore` u `
 
 Pri pokretanju aplikacije bez mreže (`SessionRestored`) token i profil poslednjeg prijavljenog korisnika ostaju u bezbednom skladištu, pa se aplikacija otvara odmah kao prijavljen korisnik sa poslednjim keširanim podacima; ako je sesija u međuvremenu istekla na serveru, prvi poziv po povratku veze vraća 401 i odjavljuje sesiju uz poruku da je prijava istekla.
 
-Podaci prijave (keš soba, snimaka i profil korisnika) se na odjavi i pri isteku prijave brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
+Podaci prijave (keš soba, snimaka i profil korisnika) se na odjavi i pri isteku prijave brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ako ima neposlatih izmena, aplikacija pre odjave kaže koliko ih je i da će biti poslate kad se isti korisnik ponovo prijavi, a korisnik može da odustane. Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
 
 Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša (`kt3/cache`) je ožičen — ekrani sobe, detalja i liste soba podatke dobijaju iz lokalne baze kroz tok, odgovori servera se u bazu upisuju pre prikaza, a bez mreže poslednji snimak ostaje uz indikator stanja veze i vremena poslednjeg osvežavanja (razlog razlikuje „nema veze" od „server odbio"). Red operacija i tačno-jednom su u `kt3/outbox` (opis ispod), sukob (odbijena operacija izlazi iz reda uz poruku) u `kt3/conflict`.
 
@@ -188,7 +188,7 @@ Predlog bez mreže (i povlačenje svog predloga bez mreže) ne pada u grešku: a
   - staje kad je red prazan, kad su preostale samo odbijene operacije ili kad vlasnik reda više nije prijavljen — to se proverava pre svake operacije, pa odjava ili prijava drugog korisnika zaustavlja slanje i usred prolaza; nema maksimalnog broja pokušaja (mreža na žurci ume da nestane na duže, a upis je sačuvan u bazi);
   - tehnički kvar prekida jedan prolaz (ne čeka se istek za svaku operaciju redom).
 
-**Stanje veze u otvorenoj sobi**: soba se tiho osvežava na svakih 30 s, pa indikator prati vezu i bez akcije korisnika, a izmene sa drugih uređaja stižu same. Odgovor koji je krenuo pre korisnikove akcije se odbacuje, da ne pregazi njen rezultat.
+**Stanje veze**: otvorena soba i lista soba se tiho osvežavaju na svakih 30 s, pa indikator prati vezu i bez akcije korisnika, a izmene sa drugih uređaja stižu same. Odgovor koji je krenuo pre korisnikove akcije se odbacuje, da ne pregazi njen rezultat.
 
 ### Sukob i ista namera
 

@@ -14,28 +14,24 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import '../shared/sync_failure_text.dart';
+import 'logout_confirmation.dart';
 
-class RoomsScreen extends StatefulWidget {
-  const RoomsScreen({super.key});
+class RoomsScreen extends StatelessWidget {
+  const RoomsScreen({super.key, this.offlineStore});
 
-  @override
-  State<RoomsScreen> createState() => _RoomsScreenState();
-}
-
-class _RoomsScreenState extends State<RoomsScreen> {
-  int _knownCount = -1;
+  /// Red operacija, da odjava kaze korisniku sta jos nije poslato.
+  final OfflineStore? offlineStore;
 
   @override
   Widget build(BuildContext context) {
     return BlocListener<RoomsBloc, RoomsState>(
+      // Ulaz samo u sobu koju je korisnik sam napravio: lista moze da poraste
+      // i zato sto je sobu otvorio drugi host.
       listenWhen: (_, state) =>
-          state is RoomsLoaded && state.rooms.length > _knownCount,
+          state is RoomsLoaded && state.lastCreated != null,
       listener: (context, state) {
-        if (state case RoomsLoaded(:final rooms)) {
-          if (_knownCount >= 0 && rooms.isNotEmpty) {
-            context.go('/soba/${rooms.last.id.value}');
-          }
-          _knownCount = rooms.length;
+        if (state case RoomsLoaded(lastCreated: final room?)) {
+          context.go('/soba/${room.id.value}');
         }
       },
       child: BlocListener<RoomsBloc, RoomsState>(
@@ -81,8 +77,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 IconButton(
                   tooltip: 'Odjavi se',
                   icon: const Icon(Icons.logout),
-                  onPressed: () =>
-                      context.read<AuthBloc>().add(const LogoutRequested()),
+                  onPressed: () => confirmLogout(context, offlineStore),
                 ),
               ],
               bottom: const TabBar(
@@ -102,9 +97,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          reason == null
-                              ? 'Nema veze sa serverom.'
-                              : serverMessage(reason),
+                          failureMessage(reason),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 16),

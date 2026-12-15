@@ -72,7 +72,7 @@ class ProposalDetailScreen extends StatelessWidget {
       builder: (context, state) => switch (state) {
         ProposalsInitial() ||
         ProposalsLoading() => const Center(child: CircularProgressIndicator()),
-        ProposalsError() => const RoomErrorView(),
+        ProposalsError(:final reason) => RoomErrorView(reason: reason),
         ProposalsEmpty(:final snapshot) => _NotFound(roomId: snapshot.room.id),
         ProposalsLoaded(:final snapshot, :final tally, :final outbox) => switch (snapshot
             .proposals

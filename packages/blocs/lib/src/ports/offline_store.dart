@@ -147,6 +147,17 @@ final class CachedRoomSnapshot extends Equatable {
   List<Object?> get props => [snapshot, refreshedAt];
 }
 
+/// Lista soba iz lokalne baze, sa vremenom kad je stigla sa servera.
+final class CachedRoomList extends Equatable {
+  const CachedRoomList({required this.rooms, required this.refreshedAt});
+
+  final List<Room> rooms;
+  final DateTime refreshedAt;
+
+  @override
+  List<Object?> get props => [rooms, refreshedAt];
+}
+
 /// Lokalno skladiste izabranog klijenta: kes poslednjih odgovora servera
 /// i trajni red operacija bez mreze. Jedine metode su upis/citanje —
 /// pravila (koja operacija sme u red, kada se ponavlja) zive u blocs
@@ -157,7 +168,12 @@ abstract interface class OfflineStore {
 
   /// Zamenjuje kes liste jednom listom sa servera (server je izvor
   /// istine — soba koje vise nema na serveru nestaje i odavde).
-  Future<void> saveRooms(List<Room> rooms);
+  /// Pamti i trenutak osvezavanja.
+  Future<void> saveRooms(List<Room> rooms, DateTime refreshedAt);
+
+  /// Jednokratno citanje liste sa vremenom osvezavanja, ili `null` kad
+  /// lista nije u kesu.
+  Future<CachedRoomList?> readRooms();
 
   /// Snimak jedne sobe iz kesa ili `null` kad nije sveza; tok za ekran.
   Stream<RoomSnapshot?> watchRoom(RoomId roomId);

@@ -24,7 +24,7 @@ class NowTab extends StatelessWidget {
         ProposalsInitial() || ProposalsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-        ProposalsError() => const RoomErrorView(),
+        ProposalsError(:final reason) => RoomErrorView(reason: reason),
         ProposalsEmpty() => const Center(
             child: Text('Još nema predloga — budi prvi!'),
           ),

@@ -292,6 +292,14 @@ void main() {
           offlineStore: store,
         );
 
+    final cachedSync = SyncStatus(
+      refreshedAt: FakeOfflineStore.defaultRoomsRefreshedAt,
+    );
+    final offlineRooms = SyncStatus(
+      refreshedAt: FakeOfflineStore.defaultRoomsRefreshedAt,
+      failure: RefreshFailure.noConnection,
+    );
+
     void stubRoomsOk() =>
         when(() => repository.loadRooms()).thenAnswer((_) async => freshRooms);
 
@@ -302,10 +310,10 @@ void main() {
       setUp: () =>
           when(() => repository.loadRooms()).thenThrow(Exception('mreza')),
       expect: () => [
-        RoomsLoaded(rooms: cachedRooms),
+        RoomsLoaded(rooms: cachedRooms, sync: cachedSync),
         RoomsLoaded(
           rooms: cachedRooms,
-          sync: const SyncStatus(failure: RefreshFailure.noConnection),
+          sync: offlineRooms,
         ),
       ],
     );
@@ -316,13 +324,58 @@ void main() {
       act: (bloc) => bloc..add(const RoomsRequested()),
       setUp: stubRoomsOk,
       expect: () => [
-        RoomsLoaded(rooms: cachedRooms),
+        RoomsLoaded(rooms: cachedRooms, sync: cachedSync),
         RoomsLoaded(
           rooms: freshRooms,
           sync: SyncStatus(refreshedAt: _now),
         ),
       ],
     );
+
+    test('tiho osvezavanje: prekid i nova soba drugog hosta', () async {
+      final bloc = buildRooms(FakeOfflineStore(rooms: cachedRooms));
+      addTearDown(bloc.close);
+      when(() => repository.loadRooms()).thenAnswer((_) async => cachedRooms);
+      bloc.add(const RoomsRequested());
+      await pumpEventQueue();
+      final states = <RoomsState>[];
+      bloc.stream.listen(states.add);
+
+      when(() => repository.loadRooms()).thenThrow(Exception('mreza'));
+      bloc.add(const RoomsRefreshRequested());
+      await pumpEventQueue();
+      stubRoomsOk();
+      bloc.add(const RoomsRefreshRequested());
+      await pumpEventQueue();
+
+      expect(states, [
+        RoomsLoaded(
+          rooms: cachedRooms,
+          sync: SyncStatus(
+            refreshedAt: _now,
+            failure: RefreshFailure.noConnection,
+          ),
+        ),
+        // Bez `lastCreated`: sobu nije napravio ovaj korisnik.
+        RoomsLoaded(rooms: freshRooms, sync: SyncStatus(refreshedAt: _now)),
+      ]);
+    });
+
+    test('odjava dok zahtev traje: odgovor se ne upisuje u kes', () async {
+      final store = FakeOfflineStore(rooms: cachedRooms);
+      final slow = Completer<List<Room>>();
+      when(() => repository.loadRooms()).thenAnswer((_) => slow.future);
+      final bloc = buildRooms(store)..add(const RoomsRequested());
+      await pumpEventQueue();
+
+      final closed = bloc.close();
+      await store.clearSessionData();
+      slow.complete(freshRooms);
+      await closed;
+      await pumpEventQueue();
+
+      expect(await store.readRooms(), isNull);
+    });
 
     blocTest<RoomsBloc, RoomsState>(
       'bez kesa i bez mreze: staro ponasanje Loading -> greska',

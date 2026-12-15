@@ -49,10 +49,12 @@ final class ModerationBloc extends Bloc<ModerationEvent, ModerationState> {
     RoomId roomId,
     Emitter<ModerationState> emit,
   ) async {
-    final rooms = _currentRooms;
-    if (rooms == null) return;
+    final known = _currentRooms;
     emit(const ModerationLoading());
     try {
+      // Posle greske u stanju nema liste soba: "Pokusaj ponovo" je tada
+      // ucitava ponovo, umesto da ne uradi nista.
+      final rooms = known ?? await _repository.loadRooms();
       final snapshot = await _repository.loadRoom(roomId);
       emit(_loaded(rooms, snapshot));
     } on ServerRejected catch (rejected) {
@@ -192,13 +194,7 @@ final class ModerationBloc extends Bloc<ModerationEvent, ModerationState> {
     if (loaded == null) return;
     final snapshot = loaded.snapshot;
     if (snapshot == null) {
-      emit(const ModerationLoading());
-      try {
-        emit(ModerationLoaded(rooms: await _repository.loadRooms()));
-      } on Exception {
-        emit(const ModerationError());
-      }
-      return;
+      return _onStarted(emit);
     }
     await _onRoomOpened(snapshot.room.id, emit);
   }

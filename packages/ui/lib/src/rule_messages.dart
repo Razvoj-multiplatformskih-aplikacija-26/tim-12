@@ -71,6 +71,12 @@ String serverMessage(ApiError error) {
   };
 }
 
+/// Poruka za neuspeh zahteva: [reason] je odgovor servera, a `null` znaci da
+/// server nije ni odgovorio — „nema veze“ nije isto sto i „server je odbio“.
+String failureMessage(ApiError? reason) => reason == null
+    ? 'Nema veze sa serverom. Proveri mrežu i pokušaj ponovo.'
+    : serverMessage(reason);
+
 String _roleName(Role role) => switch (role) {
   Role.listener => 'slušalac',
   Role.host => 'host',

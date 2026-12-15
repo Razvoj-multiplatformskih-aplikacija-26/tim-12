@@ -69,7 +69,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // bez odjave — ovo nije istek sesije.
       emit(AuthFailure(rejected.error));
     } on Exception {
-      emit(const AuthFailure(ApiError(code: ErrorCodes.unknown)));
+      emit(const AuthFailure());
     }
   }
 
@@ -112,7 +112,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
       if (cachedUser != null) {
         emit(Authenticated(cachedUser));
       } else {
-        emit(const AuthFailure(ApiError(code: ErrorCodes.unknown)));
+        emit(const AuthFailure());
       }
     }
   }
@@ -122,7 +122,8 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // sesija) — sacuvana prijava se svakako brise. try/catch umesto
     // catchError: hvata i sinhrono bacanje mock-ovanog porta u testovima.
     try {
-      await _repository.logout();
+      // Kratak rok: bez mreze korisnik ne ceka da istekne ceo zahtev.
+      await _repository.logout().timeout(const Duration(seconds: 3));
     } on Exception {
       // Namerno se guta: lokalna odjava ne zavisi od servera.
     }

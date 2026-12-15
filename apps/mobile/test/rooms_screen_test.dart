@@ -88,7 +88,7 @@ void main() {
     await tester.pump();
     await tester.pump(_delay);
     await tester.pumpAndSettle();
-    expect(find.text('Nema veze sa serverom.'), findsOneWidget);
+    expect(find.textContaining('Nema veze sa serverom.'), findsOneWidget);
 
     await tester.tap(find.text('Pokušaj ponovo'));
     await tester.pumpAndSettle();

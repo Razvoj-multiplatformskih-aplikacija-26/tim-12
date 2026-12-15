@@ -60,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
         if (state is AuthFailure) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(serverMessage(state.reason))));
+            ..showSnackBar(SnackBar(content: Text(failureMessage(state.reason))));
         }
       },
       child: Scaffold(

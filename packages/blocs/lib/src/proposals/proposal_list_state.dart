@@ -74,6 +74,7 @@ final class ProposalsLoaded extends ProposalListState {
     required this.tally,
     this.ruleError,
     this.lastAdded,
+    this.voteUnsent = false,
     this.sync = const SyncStatus(),
     this.outbox = const [],
   });
@@ -82,6 +83,10 @@ final class ProposalsLoaded extends ProposalListState {
   final Map<ProposalId, int> tally;
   final ProposalRuleError? ruleError;
   final Proposal? lastAdded;
+
+  /// Poslednji glas nije stigao do servera. Glas ne ide u red (rok runde
+  /// odredjuje server), pa korisnik mora da sazna da nije zabelezen.
+  final bool voteUnsent;
   final SyncStatus sync;
   final List<PendingOperation> outbox;
 
@@ -91,6 +96,7 @@ final class ProposalsLoaded extends ProposalListState {
         tally,
         ruleError,
         lastAdded,
+        voteUnsent,
         sync,
         outbox,
       ];

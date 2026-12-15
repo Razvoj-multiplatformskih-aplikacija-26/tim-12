@@ -21,6 +21,9 @@ class CachedRooms extends Table {
   TextColumn get id => text()();
   TextColumn get json => text()();
 
+  /// Kad je lista stigla sa servera (isto u svim redovima; UTC ms).
+  IntColumn get refreshedAtMs => integer()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -73,5 +76,17 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  /// v2: lista soba pamti vreme osvezavanja. Kes se puni sa servera, pa se
+  /// tabela pravi iznova; red operacija se ne dira.
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.deleteTable(cachedRooms.actualTableName);
+        await m.createTable(cachedRooms);
+      }
+    },
+  );
 }

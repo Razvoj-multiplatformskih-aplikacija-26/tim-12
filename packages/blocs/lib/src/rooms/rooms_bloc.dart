@@ -34,6 +34,8 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
     on<RoomsEvent>(
       (event, emit) => switch (event) {
         RoomsRequested() => _onRequested(emit),
+        RoomsRefreshRequested() => _onRefreshRequested(),
+        RoomsRefreshCompleted() => _onRefreshCompleted(event, emit),
         RoomCreated(:final name) => _onCreated(name, emit),
         RoomsCacheArrived(:final rooms) => _onCacheArrived(rooms, emit),
       },
@@ -49,7 +51,7 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
           skipFirst = false;
           return;
         }
-        if (!isClosed) add(RoomsCacheArrived(rooms));
+        if (!_closing) add(RoomsCacheArrived(rooms));
       });
     }
   }
@@ -63,8 +65,17 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
 
   SyncStatus _sync = const SyncStatus();
 
+  /// Vidi ista polja u `ProposalListBloc`.
+  int _listWrites = 0;
+  bool _refreshing = false;
+
+  /// Ekran je napusten (npr. odjava): zakasneo odgovor se ne upisuje u bazu
+  /// koja je mozda vec obrisana.
+  bool _closing = false;
+
   @override
   Future<void> close() async {
+    _closing = true;
     await _cacheSub?.cancel();
     return super.close();
   }
@@ -75,9 +86,10 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
     var hasData = false;
     final store = _offlineStore;
     if (store != null) {
-      final cached = await store.watchRooms().first;
-      if (cached.isNotEmpty) {
-        emit(RoomsLoaded(rooms: cached, sync: _sync));
+      final cached = await store.readRooms();
+      if (cached != null) {
+        _sync = SyncStatus(refreshedAt: cached.refreshedAt);
+        emit(RoomsLoaded(rooms: cached.rooms, sync: _sync));
         hasData = true;
       } else {
         emit(const RoomsLoading());
@@ -115,6 +127,60 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
     }
   }
 
+  /// Zahtev tece van reda dogadjaja, kao u `ProposalListBloc`: spor server
+  /// ne zadrzava pravljenje sobe.
+  void _onRefreshRequested() {
+    if (_offlineStore == null || _refreshing) return;
+    if (state is RoomsInitial || state is RoomsLoading) return;
+    _refreshing = true;
+    unawaited(_refresh(_listWrites));
+  }
+
+  Future<void> _refresh(int startedAtWrite) async {
+    RoomsRefreshCompleted result;
+    try {
+      result = RoomsRefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        rooms: await _repository.loadRooms(),
+      );
+    } on ServerRejected catch (rejected) {
+      result = RoomsRefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        failure: RefreshFailure.serverRejected,
+        rejection: rejected.error,
+      );
+    } on Exception {
+      result = RoomsRefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        failure: RefreshFailure.noConnection,
+      );
+    } finally {
+      _refreshing = false;
+    }
+    if (!_closing) add(result);
+  }
+
+  Future<void> _onRefreshCompleted(
+    RoomsRefreshCompleted result,
+    Emitter<RoomsState> emit,
+  ) async {
+    if (result.startedAtWrite != _listWrites) return;
+    final fresh = result.rooms;
+    if (fresh != null) {
+      await _cacheRooms(fresh);
+      emit(RoomsLoaded(rooms: fresh, sync: _sync));
+      return;
+    }
+    final shown = _currentRooms;
+    if (shown == null) return;
+    _sync = SyncStatus(
+      refreshedAt: _sync.refreshedAt,
+      failure: result.failure,
+      rejection: result.rejection,
+    );
+    emit(RoomsLoaded(rooms: shown, sync: _sync));
+  }
+
   /// Lista iz baze kroz tok; ista lista kao trenutna zadrzava `ruleError`.
   /// Prazna lista pre prvog ucitavanja je "nema kesa", ne podatak — da ne
   /// ugasi Loading/gresku hladnog starta bez mreze.
@@ -145,10 +211,12 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
   /// Najbolji napor kao kod snimka: kes ne sme da gasi akciju.
   Future<void> _cacheRooms(List<Room> rooms) async {
     final store = _offlineStore;
-    if (store == null) return;
-    _sync = SyncStatus(refreshedAt: _clock());
+    if (store == null || _closing) return;
+    final at = _clock();
+    _sync = SyncStatus(refreshedAt: at);
+    _listWrites++;
     try {
-      await store.saveRooms(rooms);
+      await store.saveRooms(rooms, at);
     } on Exception {
       // Namerno progutano.
     }
@@ -171,7 +239,7 @@ final class RoomsBloc extends Bloc<RoomsEvent, RoomsState> {
       );
       final all = [...rooms, room];
       await _cacheRooms(all);
-      emit(RoomsLoaded(rooms: all, sync: _sync));
+      emit(RoomsLoaded(rooms: all, lastCreated: room, sync: _sync));
     } on ServerRejected catch (rejected) {
       // Server je odbio: razlog ide u stanje, a lista soba se SAM osvezava
       // (npr. je sobu medjuvremeno napravio drugi host). Bez Loading-a —

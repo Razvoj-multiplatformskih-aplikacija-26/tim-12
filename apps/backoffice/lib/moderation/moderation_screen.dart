@@ -19,6 +19,7 @@ import 'package:go_router/go_router.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
+import '../shared/load_error_view.dart';
 import 'keyboard_nav.dart';
 import 'detail_panel.dart';
 import 'room_layouts.dart';
@@ -115,20 +116,11 @@ class _ModerationScreenState extends State<ModerationScreen> {
             ModerationInitial() || ModerationLoading() => const Center(
                 child: CircularProgressIndicator(),
               ),
-            ModerationError() => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Učitavanje nije uspelo.'),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => context
-                          .read<ModerationBloc>()
-                          .add(ModerationRoomOpened(widget.roomId)),
-                      child: const Text('Pokušaj ponovo'),
-                    ),
-                  ],
-                ),
+            ModerationError(:final reason) => LoadErrorView(
+                reason: reason,
+                onRetry: () => context
+                    .read<ModerationBloc>()
+                    .add(ModerationRoomOpened(widget.roomId)),
               ),
             ModerationLoaded(:final rooms, :final snapshot, :final tally) =>
               _body(context, rooms, snapshot, tally),

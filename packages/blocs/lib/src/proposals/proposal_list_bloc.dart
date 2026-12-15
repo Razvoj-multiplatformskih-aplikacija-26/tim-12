@@ -92,9 +92,9 @@ final class ProposalListBloc
           skipFirst = false;
           return;
         }
-        if (snapshot == null || isClosed) return;
+        if (snapshot == null || _closing) return;
         final cached = await store.readRoom(_roomId);
-        if (cached != null && !isClosed) {
+        if (cached != null && !_closing) {
           add(CacheSnapshotArrived(cached));
         }
       });
@@ -109,7 +109,7 @@ final class ProposalListBloc
           skipFirstOutbox = false;
           return;
         }
-        if (!isClosed) add(OutboxArrived(outbox));
+        if (!_closing) add(OutboxArrived(outbox));
       });
     }
   }
@@ -131,6 +131,10 @@ final class ProposalListBloc
   /// osvezavanja koji je krenuo pre neke korisnikove akcije.
   int _snapshotWrites = 0;
 
+  /// Soba je napustena (npr. odjava): zakasneo odgovor se ne upisuje u bazu
+  /// koja je mozda vec obrisana.
+  bool _closing = false;
+
   /// Tiho osvezavanje je u toku; sledeci otkucaj tajmera se preskace.
   bool _refreshing = false;
 
@@ -140,6 +144,7 @@ final class ProposalListBloc
 
   @override
   Future<void> close() async {
+    _closing = true;
     await _cacheSub?.cancel();
     await _outboxSub?.cancel();
     return super.close();
@@ -237,8 +242,7 @@ final class ProposalListBloc
     } finally {
       _refreshing = false;
     }
-    // Soba je napustena (npr. odjava): odgovor se ne upisuje u bazu.
-    if (!isClosed) add(result);
+    if (!_closing) add(result);
   }
 
   Future<void> _onRefreshCompleted(
@@ -340,7 +344,7 @@ final class ProposalListBloc
   /// (i `sync` ostaje prazan, kao pre KT3).
   Future<void> _cacheSnapshot(RoomSnapshot snapshot, DateTime at) async {
     final store = _offlineStore;
-    if (store == null) return;
+    if (store == null || _closing) return;
     _sync = SyncStatus(refreshedAt: at);
     _snapshotWrites++;
     try {
@@ -492,6 +496,9 @@ final class ProposalListBloc
       return;
     }
 
+    // Nov pokusaj brise staru poruku, da se i ponovljen neuspeh prikaze.
+    if (state case ProposalsLoaded(voteUnsent: true)) emit(_stateFor(snapshot));
+
     try {
       final vote = await _repository.vote(
         roundId: snapshot.round.id,
@@ -510,14 +517,14 @@ final class ProposalListBloc
       await _onRejected(rejected, emit);
     } on Exception {
       // Glasanje je namerno samo uz mrezu (KT3): ne ulazi u red, ali sa
-      // kesom ne brise ekran sobe — poslednji snimak ostaje uz indikator
-      // "Nema veze sa serverom".
+      // kesom ne brise ekran sobe — poslednji snimak ostaje, a korisnik
+      // saznaje da glas nije poslat (`voteUnsent`).
       if (_offlineStore != null) {
         _sync = SyncStatus(
           refreshedAt: _sync.refreshedAt,
           failure: RefreshFailure.noConnection,
         );
-        emit(_stateFor(snapshot, sync: _sync));
+        emit(_stateFor(snapshot, voteUnsent: true));
       } else {
         emit(const ProposalsError());
       }
@@ -646,6 +653,7 @@ final class ProposalListBloc
     ProposalRuleError? ruleError,
     Proposal? lastAdded,
     SyncStatus? sync,
+    bool voteUnsent = false,
   }) {
     final effectiveSync = sync ?? _sync;
     if (snapshot.proposals.isEmpty) {
@@ -660,6 +668,7 @@ final class ProposalListBloc
       ),
       ruleError: ruleError,
       lastAdded: lastAdded,
+      voteUnsent: voteUnsent,
       sync: effectiveSync,
       outbox: _outbox,
     );
