@@ -783,7 +783,7 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
   final String userId;
   final String roomId;
 
-  /// `OutboxKind.name` (`proposeSong` / `withdrawProposal`).
+  /// `OutboxKind.name`.
   final String kind;
 
   /// Telo zahteva kako se salje — doslovno, da ponovno slanje bude isti

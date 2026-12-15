@@ -59,6 +59,26 @@ final class ProposalWithdrawn extends ProposalListEvent {
   List<Object?> get props => [proposalId];
 }
 
+/// Moderator uklanja predlog koji nije zavrsen.
+final class ProposalRemoved extends ProposalListEvent {
+  const ProposalRemoved(this.proposalId);
+
+  final ProposalId proposalId;
+
+  @override
+  List<Object?> get props => [proposalId];
+}
+
+/// Host sobe oznacava pobednika kao pustenog.
+final class ProposalMarkedPlayed extends ProposalListEvent {
+  const ProposalMarkedPlayed(this.proposalId);
+
+  final ProposalId proposalId;
+
+  @override
+  List<Object?> get props => [proposalId];
+}
+
 /// Interni dogadjaj (KT3): novi snimak je stigao iz lokalne baze kroz tok
 /// `OfflineStore.watchRoom`. Ekran ga nikad ne salje — pretplata u Bloc-u
 /// ga pretvara u stanje, da tok podataka i dalje ide kroz dogadjaje.

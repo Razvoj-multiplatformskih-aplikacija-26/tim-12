@@ -19,8 +19,10 @@ import 'room_snapshot.dart';
 
 /// Vrsta operacije upisa koja moze da ceka u redu bez mreze.
 ///
-/// U KT3 su to predlaganje pesme i povlacenje sopstvenog predloga —
-/// operacije koje smeju da kasne. Glasanje namerno nije u redu: rok runde
+/// U KT3 su to predlaganje pesme i izmene stanja predloga (povlacenje
+/// svog, uklanjanje, oznacavanje kao pustene) — operacije koje smeju da
+/// kasne. Izmene mogu da se sukobe sa tudjim; pravilo je u domenu
+/// (`conflict.dart`). Glasanje namerno nije u redu: rok runde
 /// odredjuje server i kasni glas se odbacuje, pa glasanje bez mreze nema
 /// smisla nuditi.
 enum OutboxKind {
@@ -29,6 +31,12 @@ enum OutboxKind {
 
   /// `POST /rooms/:id/proposals/:pid/withdraw` — telo je `{"proposalId": ...}`.
   withdrawProposal,
+
+  /// `POST /rooms/:id/proposals/:pid/remove` (moderator) — isto telo.
+  removeProposal,
+
+  /// `POST /rooms/:id/proposals/:pid/played` (host sobe) — isto telo.
+  markPlayed,
 }
 
 /// Da li operaciju red jos salje ili ju je server odbio.

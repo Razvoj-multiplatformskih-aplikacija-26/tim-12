@@ -27,6 +27,7 @@ import 'package:radioroom_ui/radioroom_ui.dart';
 import 'auth/secure_token_store.dart';
 import 'data/local/drift_offline_store.dart';
 import 'outbox_auto_sync.dart';
+import 'rejected_notices.dart';
 import 'router.dart';
 
 void main() {
@@ -114,6 +115,7 @@ class RadioRoomApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = offlineStore;
     Widget child = ValueListenableBuilder(
       valueListenable: themeMode ?? _fallbackThemeMode,
       builder: (_, mode, _) => MaterialApp.router(
@@ -122,6 +124,13 @@ class RadioRoomApp extends StatelessWidget {
         darkTheme: radioRoomTheme(Brightness.dark),
         themeMode: mode,
         routerConfig: router,
+        builder: store == null
+            ? null
+            : (_, screen) => RejectedNotices(
+                authBloc: authBloc,
+                store: store,
+                child: screen!,
+              ),
       ),
     );
     final syncer = outboxSyncer;
@@ -132,7 +141,6 @@ class RadioRoomApp extends StatelessWidget {
         child: child,
       );
     }
-    final store = offlineStore;
     if (store != null) {
       child = BlocListener<AuthBloc, AuthState>(
         // Samo prelaz iz prijavljene u odjavljenu: hladan start bez

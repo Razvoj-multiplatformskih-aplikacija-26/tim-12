@@ -33,6 +33,7 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 
 import '../outbox/idempotency_key.dart';
 import '../outbox/outbox_payload.dart';
+import '../outbox/proposal_change.dart';
 import '../ports/offline_store.dart';
 import '../ports/proposal_repository.dart';
 import '../ports/room_snapshot.dart';
@@ -67,7 +68,11 @@ final class ProposalListBloc
         ProposalAdded(:final song) => _onAdded(song, emit),
         VoteCast(:final proposalId) => _onVoteCast(proposalId, emit),
         ProposalWithdrawn(:final proposalId) =>
-          _onWithdrawn(proposalId, emit),
+          _onChanged(OutboxKind.withdrawProposal, proposalId, emit),
+        ProposalRemoved(:final proposalId) =>
+          _onChanged(OutboxKind.removeProposal, proposalId, emit),
+        ProposalMarkedPlayed(:final proposalId) =>
+          _onChanged(OutboxKind.markPlayed, proposalId, emit),
         CacheSnapshotArrived(:final cached) =>
           _onCacheArrived(cached, emit),
         OutboxArrived(:final outbox) => _onOutboxArrived(outbox, emit),
@@ -144,11 +149,11 @@ final class ProposalListBloc
   User get _user =>
       User(id: _currentUser, displayName: '', role: _currentRole);
 
-  /// Da li tekuci korisnik sme da povuce [proposal] — isto pravilo koje
-  /// Bloc proverava pre poziva porta, pa ekran dugme prikazuje tacno kad
-  /// akcija ima smisla.
-  bool canWithdraw(Proposal proposal) =>
-      checkCanWithdraw(user: _user, proposal: proposal).isValid;
+  /// Da li tekuci korisnik sme izmenu [kind] nad [proposal] — isto pravilo
+  /// koje Bloc proverava pre poziva porta, pa ekran dugme prikazuje tacno
+  /// kad akcija ima smisla.
+  bool canChange(OutboxKind kind, Room room, Proposal proposal) =>
+      _changeError(kind, room, proposal) == null;
 
   Future<void> _onRequested(Emitter<ProposalListState> emit) async {
     // Sa lokalnom bazom: kes prvo (bez Loading-a kad ima podataka —
@@ -519,7 +524,11 @@ final class ProposalListBloc
     }
   }
 
-  Future<void> _onWithdrawn(
+  /// Izmena stanja predloga (povlacenje, uklanjanje, pustena): pravilo iz
+  /// domena, pa server ili red. Dok ceka u redu, predlog na ekranu ostaje
+  /// kakav je na serveru, pa posle odbijanja nema sta da se vraca.
+  Future<void> _onChanged(
+    OutboxKind kind,
     ProposalId proposalId,
     Emitter<ProposalListState> emit,
   ) async {
@@ -529,28 +538,23 @@ final class ProposalListBloc
         snapshot.proposals.where((p) => p.id == proposalId).firstOrNull;
     if (proposal == null) return;
 
-    final outcome = checkCanWithdraw(user: _user, proposal: proposal);
-    if (outcome case RuleInvalid(:final error)) {
-      emit(_stateFor(snapshot, ruleError: error));
+    final violation = _changeError(kind, snapshot.room, proposal);
+    if (violation != null) {
+      emit(_stateFor(snapshot, ruleError: violation));
       return;
     }
 
     final store = _offlineStore;
-    final payload = withdrawProposalPayload(proposalId);
+    final payload = proposalChangePayload(proposalId);
     if (store != null && _sync.failure == RefreshFailure.noConnection) {
-      await _enqueue(
-        store,
-        emit,
-        snapshot,
-        kind: OutboxKind.withdrawProposal,
-        payloadJson: payload,
-      );
+      await _enqueue(store, emit, snapshot, kind: kind, payloadJson: payload);
       return;
     }
 
     final key = store == null ? null : newIdempotencyKey();
     try {
-      final withdrawn = await _repository.withdrawProposal(
+      final changed = await _repository.changeProposal(
+        kind,
         roomId: _roomId,
         proposalId: proposalId,
         idempotencyKey: key,
@@ -559,8 +563,7 @@ final class ProposalListBloc
         room: snapshot.room,
         round: snapshot.round,
         proposals: [
-          for (final p in snapshot.proposals)
-            p.id == withdrawn.id ? withdrawn : p,
+          for (final p in snapshot.proposals) p.id == changed.id ? changed : p,
         ],
         votes: snapshot.votes,
       );
@@ -578,7 +581,7 @@ final class ProposalListBloc
           store,
           emit,
           snapshot,
-          kind: OutboxKind.withdrawProposal,
+          kind: kind,
           payloadJson: payload,
           idempotencyKey: key,
         );
@@ -587,6 +590,27 @@ final class ProposalListBloc
       }
     }
   }
+
+  /// Pravilo iz domena za izmenu [kind], ili `null` kad je dozvoljena.
+  ProposalRuleError? _changeError(
+    OutboxKind kind,
+    Room room,
+    Proposal proposal,
+  ) =>
+      switch (kind) {
+        OutboxKind.withdrawProposal =>
+          checkCanWithdraw(user: _user, proposal: proposal).error,
+        OutboxKind.removeProposal => _firstViolation([
+            checkAllowed(user: _user, action: UserAction.removeProposal),
+            checkRemovable(proposal: proposal),
+          ]),
+        OutboxKind.markPlayed => checkCanMarkPlayed(
+            user: _user,
+            room: room,
+            proposal: proposal,
+          ).error,
+        OutboxKind.proposeSong => null,
+      };
 
   /// Server je odbio akciju: razlog ide u stanje, pa Bloc SAM osvezava
   /// sobu. Bez Loading-a — razlog odbijanja ostaje na ekranu dok reload

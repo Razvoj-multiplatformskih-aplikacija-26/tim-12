@@ -223,7 +223,7 @@ void main() {
     expect(outbox.single.kind, OutboxKind.withdrawProposal);
     expect(outbox.single.status, OutboxStatus.pending);
     expect(
-      proposalIdFromWithdrawPayload(outbox.single.payloadJson),
+      proposalIdFromPayload(outbox.single.payloadJson),
       const ProposalId('p5'),
     );
     // Dugme je sklonjeno (ista operacija se ne salje dvaput), a red pise.

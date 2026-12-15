@@ -69,6 +69,7 @@ final class FakeModerationRepository implements ProposalRepository {
   Future<Proposal> removeProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   }) async {
     await _request();
     final snapshot = _snapshots[roomId];
@@ -97,6 +98,14 @@ final class FakeModerationRepository implements ProposalRepository {
     required ProposalId proposalId,
     String? idempotencyKey,
   }) => removeProposal(roomId: roomId, proposalId: proposalId);
+
+  @override
+  Future<Proposal> markPlayed({
+    required RoomId roomId,
+    required ProposalId proposalId,
+    String? idempotencyKey,
+  }) =>
+      throw UnimplementedError('Pesme pusta host u mobilnoj.');
 
   @override
   Future<Room> closeRoom({required RoomId roomId}) async {

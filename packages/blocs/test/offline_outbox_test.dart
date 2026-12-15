@@ -93,6 +93,67 @@ void main() {
   void stubLoadThrows() =>
       when(() => repository.loadRoom(any())).thenThrow(Exception('mreza'));
 
+  group('izmene koje mogu da se sukobe', () {
+    final winner = _proposal('p7').withStatus(const Winner());
+    final snapshot = _snapshot([winner]);
+
+    ProposalListBloc opened(FakeOfflineStore store, String user, Role role) {
+      stubLoadThrows();
+      final bloc = ProposalListBloc(
+        repository: repository,
+        roomId: _roomId,
+        currentUser: UserId(user),
+        currentRole: role,
+        clock: () => _now,
+        offlineStore: store,
+      );
+      addTearDown(bloc.close);
+      return bloc..add(const ProposalsRequested());
+    }
+
+    FakeOfflineStore store() => FakeOfflineStore(
+      snapshots: {
+        _roomId: CachedRoomSnapshot(snapshot: snapshot, refreshedAt: _cachedAt),
+      },
+    );
+
+    for (final (user, role, event, kind) in [
+      (
+        'h1',
+        Role.host,
+        ProposalMarkedPlayed(winner.id),
+        OutboxKind.markPlayed,
+      ),
+      (
+        'm1',
+        Role.moderator,
+        ProposalRemoved(winner.id),
+        OutboxKind.removeProposal,
+      ),
+    ]) {
+      test('${kind.name} bez mreze ceka u redu, predlog se ne menja', () async {
+        final local = store();
+        final bloc = opened(local, user, role)..add(event);
+        await pumpEventQueue();
+
+        final operation = local.outboxNow.single;
+        expect(operation.kind, kind);
+        expect(proposalIdFromPayload(operation.payloadJson), winner.id);
+        expect((bloc.state as ProposalsLoaded).snapshot, snapshot);
+      });
+    }
+
+    test('bez prava nema upisa u red', () async {
+      final local = store();
+      final bloc = opened(local, 'h2', Role.host)
+        ..add(ProposalMarkedPlayed(winner.id));
+      await pumpEventQueue();
+
+      expect(local.outboxNow, isEmpty);
+      expect((bloc.state as ProposalsLoaded).ruleError, isA<NotRoomHost>());
+    });
+  });
+
   group('ProposalListBloc + red operacija', () {
     blocTest<ProposalListBloc, ProposalListState>(
       'bez mreze: predlog ide u red sa kljucem i payload-om, port se ne zove',
@@ -173,7 +234,7 @@ void main() {
                     .having(
                       (o) => o.payloadJson,
                       'payloadJson',
-                      withdrawProposalPayload(const ProposalId('p-old')),
+                      proposalChangePayload(const ProposalId('p-old')),
                     ),
               ],
             ),

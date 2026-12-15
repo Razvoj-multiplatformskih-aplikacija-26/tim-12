@@ -49,7 +49,7 @@ PendingOperation _op({
       payloadJson ??
       (kind == OutboxKind.proposeSong
           ? proposeSongPayload(_song)
-          : withdrawProposalPayload(const ProposalId('p5'))),
+          : proposalChangePayload(const ProposalId('p5'))),
   createdAt: createdAt ?? _now,
   status: status,
   attempts: attempts,
@@ -149,16 +149,16 @@ void main() {
     });
 
     test('withdraw: telo je {proposalId} i vraca ID', () {
-      final payload = withdrawProposalPayload(const ProposalId('p5'));
+      final payload = proposalChangePayload(const ProposalId('p5'));
       expect(jsonDecode(payload), {'proposalId': 'p5'});
-      expect(proposalIdFromWithdrawPayload(payload), const ProposalId('p5'));
-      expect(proposalIdFromWithdrawPayload('nije json'), isNull);
+      expect(proposalIdFromPayload(payload), const ProposalId('p5'));
+      expect(proposalIdFromPayload('nije json'), isNull);
     });
 
     test('ostecen payload vraca null', () {
       expect(songFromProposePayload('{}'), isNull);
       expect(songFromProposePayload('nije json'), isNull);
-      expect(proposalIdFromWithdrawPayload('{}'), isNull);
+      expect(proposalIdFromPayload('{}'), isNull);
     });
   });
 
@@ -227,6 +227,33 @@ void main() {
           idempotencyKey: 'kljuc-2',
         ),
       ).called(1);
+    });
+
+    test('uklanjanje i pustena idu na svoj poziv, sa svojim kljucem', () async {
+      const id = ProposalId('p5');
+      final store = FakeOfflineStore(
+        outbox: [
+          _op(key: 'ukloni', kind: OutboxKind.removeProposal),
+          _op(key: 'pustena', kind: OutboxKind.markPlayed),
+        ],
+      );
+      when(
+        () => repository.removeProposal(
+          roomId: _roomId,
+          proposalId: id,
+          idempotencyKey: 'ukloni',
+        ),
+      ).thenAnswer((_) async => _proposal().withStatus(const Removed()));
+      when(
+        () => repository.markPlayed(
+          roomId: _roomId,
+          proposalId: id,
+          idempotencyKey: 'pustena',
+        ),
+      ).thenAnswer((_) async => _proposal().withStatus(Played(_now)));
+
+      expect(await syncerWith(store).flushFor(_user), 2);
+      expect(store.outboxNow, isEmpty);
     });
 
     test('server odbije: operacija ostaje u redu kao odbijena i ne salje se vise', () async {

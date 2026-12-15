@@ -39,7 +39,11 @@ final class FakeOfflineStore implements OfflineStore {
       Stream.multi((controller) {
         controller.add(current);
         final sub = updates.listen(controller.add);
-        controller.onCancel = sub.cancel;
+        // Bez vracanja Future-a: u laznom vremenu testa `stream.first` bi
+        // zauvek cekao da se otkazivanje zavrsi.
+        controller.onCancel = () {
+          unawaited(sub.cancel());
+        };
       });
 
   // --- kes lista soba -------------------------------------------------------

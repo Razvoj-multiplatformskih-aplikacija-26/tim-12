@@ -240,6 +240,30 @@ void main() {
       );
     });
 
+    test('markPlayed udara .../played sa telom i kljucem', () async {
+      http.Request? seen;
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          seen = request;
+          return _ok({
+            ..._proposal,
+            'status': 'played',
+            'playedAt': '2026-12-15T20:00:00.000Z',
+          });
+        }),
+      );
+      final proposal = await HttpProposalRepository(api).markPlayed(
+        roomId: const RoomId('r1'),
+        proposalId: const ProposalId('p1'),
+        idempotencyKey: 'kljuc-3',
+      );
+      expect(seen!.url.toString(), 'http://test/rooms/r1/proposals/p1/played');
+      expect(seen!.body, '{"proposalId":"p1"}');
+      expect(seen!.headers['Idempotency-Key'], 'kljuc-3');
+      expect(proposal.status, Played(DateTime.utc(2026, 12, 15, 20)));
+    });
+
     test('removeProposal udara .../remove i vraca predlog', () async {
       Uri? seenUrl;
       final api = ApiClient(

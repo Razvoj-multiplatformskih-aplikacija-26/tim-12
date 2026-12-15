@@ -44,7 +44,7 @@ class Outbox extends Table {
   TextColumn get userId => text()();
   TextColumn get roomId => text()();
 
-  /// `OutboxKind.name` (`proposeSong` / `withdrawProposal`).
+  /// `OutboxKind.name`.
   TextColumn get kind => text()();
 
   /// Telo zahteva kako se salje — doslovno, da ponovno slanje bude isti

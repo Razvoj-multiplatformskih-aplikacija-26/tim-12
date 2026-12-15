@@ -33,6 +33,7 @@ import '../ports/proposal_repository.dart';
 import '../ports/server_rejected.dart';
 import 'outbox_payload.dart';
 import 'outbox_retry.dart';
+import 'proposal_change.dart';
 
 final class OutboxSyncer {
   OutboxSyncer({
@@ -111,9 +112,11 @@ final class OutboxSyncer {
       case OutboxKind.proposeSong:
         song = songFromProposePayload(operation.payloadJson);
         proposalId = null;
-      case OutboxKind.withdrawProposal:
+      case OutboxKind.withdrawProposal ||
+          OutboxKind.removeProposal ||
+          OutboxKind.markPlayed:
         song = null;
-        proposalId = proposalIdFromWithdrawPayload(operation.payloadJson);
+        proposalId = proposalIdFromPayload(operation.payloadJson);
     }
     if (song == null && proposalId == null) {
       // Ostecen payload se ne moze poslati: tretira se kao odbijena
@@ -135,8 +138,11 @@ final class OutboxSyncer {
             proposedBy: operation.userId,
             idempotencyKey: operation.idempotencyKey,
           );
-        case OutboxKind.withdrawProposal:
-          await _repository.withdrawProposal(
+        case OutboxKind.withdrawProposal ||
+            OutboxKind.removeProposal ||
+            OutboxKind.markPlayed:
+          await _repository.changeProposal(
+            operation.kind,
             roomId: operation.roomId,
             proposalId: proposalId!,
             idempotencyKey: operation.idempotencyKey,

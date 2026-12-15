@@ -113,14 +113,31 @@ final class FakeProposalRepository implements ProposalRepository {
   Future<Proposal> removeProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   }) async {
     await _request();
+    return _setStatus(roomId, proposalId, const Removed());
+  }
+
+  @override
+  Future<Proposal> markPlayed({
+    required RoomId roomId,
+    required ProposalId proposalId,
+    String? idempotencyKey,
+  }) async {
+    await _request();
+    return _setStatus(roomId, proposalId, Played(_clock()));
+  }
+
+  Proposal _setStatus(
+    RoomId roomId,
+    ProposalId proposalId,
+    ProposalStatus status,
+  ) {
     final data = _room(roomId);
     final index = data.proposals.indexWhere((p) => p.id == proposalId);
     if (index < 0) throw Exception('Nepoznat predlog: $proposalId');
-    final removed = data.proposals[index].withStatus(const Removed());
-    data.proposals[index] = removed;
-    return removed;
+    return data.proposals[index] = data.proposals[index].withStatus(status);
   }
 
   /// Kao uklanjanje: povucen predlog prelazi u `Removed`. Pravilo (svoj

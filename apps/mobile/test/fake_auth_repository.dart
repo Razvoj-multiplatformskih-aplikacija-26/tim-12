@@ -14,6 +14,7 @@ final class FakeAuthRepository implements AuthRepository {
 
   final _users = const {
     'ana': User(id: UserId('u1'), displayName: 'Ana', role: Role.listener),
+    'luka': User(id: UserId('h1'), displayName: 'DJ Luka', role: Role.host),
     'moderator': User(
       id: UserId('m1'),
       displayName: 'Moderator',

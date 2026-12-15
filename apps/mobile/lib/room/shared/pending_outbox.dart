@@ -3,10 +3,12 @@
 // Predlog upisan bez mreze jos nije na serveru (nema ga u snimku), pa se
 // prikazuje iz reda — ekran odmah vidi sta je korisnik uradio. Kartica
 // nestaje kada slanje uspe (red se promeni kroz tok) ili operacija predje
-// u odbijeno (razlog prikazuje celina 4).
+// u odbijeno (razlog prikazuje `RejectedNotices`, iznad svih ekrana).
 import 'package:flutter/material.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
+
+import 'operation_labels.dart';
 
 class PendingOutboxSection extends StatelessWidget {
   const PendingOutboxSection({
@@ -22,7 +24,7 @@ class PendingOutboxSection extends StatelessWidget {
   /// Soba ciji se predlozi prikazuju.
   final RoomId roomId;
 
-  /// Snimak sobe: za ime predloga kod povlacenja koje ceka slanje.
+  /// Snimak sobe: za naziv pesme uz izmenu koja ceka slanje.
   final RoomSnapshot snapshot;
 
   @override
@@ -62,9 +64,12 @@ class _PendingTile extends StatelessWidget {
     final (title, subtitle) = _describe();
     return ListTile(
       leading: Icon(
-        operation.kind == OutboxKind.proposeSong
-            ? Icons.cloud_upload_outlined
-            : Icons.undo,
+        switch (operation.kind) {
+          OutboxKind.proposeSong => Icons.cloud_upload_outlined,
+          OutboxKind.withdrawProposal => Icons.undo,
+          OutboxKind.removeProposal => Icons.delete_outline,
+          OutboxKind.markPlayed => Icons.play_circle_outline,
+        },
         color: scheme.primary,
       ),
       title: Text(title, overflow: TextOverflow.ellipsis),
@@ -76,27 +81,24 @@ class _PendingTile extends StatelessWidget {
     );
   }
 
-  (String, String) _describe() => switch (operation.kind) {
-    OutboxKind.proposeSong => () {
+  (String, String) _describe() {
+    final label = operationLabel(operation.kind);
+    final waiting = '${label.toLowerCase()} čeka slanje';
+    if (operation.kind == OutboxKind.proposeSong) {
       final song = songFromProposePayload(operation.payloadJson);
       return (
         song?.title ?? 'Predlog pesme',
-        song == null
-            ? 'Predlog čeka slanje'
-            : '${song.artist} · predlog čeka slanje',
+        song == null ? '$label čeka slanje' : '${song.artist} · $waiting',
       );
-    }(),
-    OutboxKind.withdrawProposal => () {
-      final id = proposalIdFromWithdrawPayload(operation.payloadJson);
-      final proposal = id == null
-          ? null
-          : snapshot.proposals.where((p) => p.id == id).firstOrNull;
-      return (
-        proposal?.song.title ?? 'Povlačenje predloga',
-        proposal == null
-            ? 'Povlačenje čeka slanje'
-            : '${proposal.song.artist} · povlačenje čeka slanje',
-      );
-    }(),
-  };
+    }
+    final id = proposalIdFromPayload(operation.payloadJson);
+    final song = snapshot.proposals
+        .where((p) => p.id == id)
+        .firstOrNull
+        ?.song;
+    return (
+      song?.title ?? '$label predloga',
+      song == null ? '$label čeka slanje' : '${song.artist} · $waiting',
+    );
+  }
 }
