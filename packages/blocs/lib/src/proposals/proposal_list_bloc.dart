@@ -62,6 +62,8 @@ final class ProposalListBloc
     on<ProposalListEvent>(
       (event, emit) => switch (event) {
         ProposalsRequested() => _onRequested(emit),
+        ProposalsRefreshRequested() => _onRefreshRequested(),
+        RefreshCompleted() => _onRefreshCompleted(event, emit),
         ProposalAdded(:final song) => _onAdded(song, emit),
         VoteCast(:final proposalId) => _onVoteCast(proposalId, emit),
         ProposalWithdrawn(:final proposalId) =>
@@ -119,6 +121,13 @@ final class ProposalListBloc
 
   /// Ishod poslednjeg osvezavanja; bez store-a zauvek prazan.
   SyncStatus _sync = const SyncStatus();
+
+  /// Broj upisa snimka u ovom Bloc-u: po njemu se prepoznaje odgovor tihog
+  /// osvezavanja koji je krenuo pre neke korisnikove akcije.
+  int _snapshotWrites = 0;
+
+  /// Tiho osvezavanje je u toku; sledeci otkucaj tajmera se preskace.
+  bool _refreshing = false;
 
   /// Red operacija korisnika za ovu sobu (sve vrste i svi statusi): cita se
   /// na ucitavanju i prati kroz `watchOutboxForUser`.
@@ -190,6 +199,65 @@ final class ProposalListBloc
         emit(const ProposalsError());
       }
     }
+  }
+
+  /// Zahtev tece VAN reda dogadjaja: obrada je redna, pa bi cekanje odgovora
+  /// ovde (do isteka od 10 s) zadrzalo glas ili predlog korisnika. Ishod se
+  /// vraca kao [RefreshCompleted].
+  void _onRefreshRequested() {
+    if (_offlineStore == null || _refreshing) return;
+    if (state is ProposalsInitial || state is ProposalsLoading) return;
+    _refreshing = true;
+    unawaited(_refresh(_snapshotWrites));
+  }
+
+  Future<void> _refresh(int startedAtWrite) async {
+    RefreshCompleted result;
+    try {
+      result = RefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        snapshot: await _repository.loadRoom(_roomId),
+      );
+    } on ServerRejected catch (rejected) {
+      result = RefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        failure: RefreshFailure.serverRejected,
+        rejection: rejected.error,
+      );
+    } on Exception {
+      result = RefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        failure: RefreshFailure.noConnection,
+      );
+    } finally {
+      _refreshing = false;
+    }
+    // Soba je napustena (npr. odjava): odgovor se ne upisuje u bazu.
+    if (!isClosed) add(result);
+  }
+
+  Future<void> _onRefreshCompleted(
+    RefreshCompleted result,
+    Emitter<ProposalListState> emit,
+  ) async {
+    // Korisnik je u medjuvremenu nesto promenio: njegovo stanje je novije,
+    // a sledeci otkucaj donosi sveze.
+    if (result.startedAtWrite != _snapshotWrites) return;
+    final fresh = result.snapshot;
+    if (fresh != null) {
+      await _cacheSnapshot(fresh, _clock());
+      // Bez `ruleError`: poruka je vec prikazana i ne sme da se ponovi.
+      emit(_stateFor(fresh));
+      return;
+    }
+    final shown = _currentSnapshot;
+    if (shown == null) return;
+    _sync = SyncStatus(
+      refreshedAt: _sync.refreshedAt,
+      failure: result.failure,
+      rejection: result.rejection,
+    );
+    emit(_stateFor(shown));
   }
 
   /// Snimak iz baze je nov (nase osvezavanje ili upis drugog izvora):
@@ -269,6 +337,7 @@ final class ProposalListBloc
     final store = _offlineStore;
     if (store == null) return;
     _sync = SyncStatus(refreshedAt: at);
+    _snapshotWrites++;
     try {
       await store.saveRoomSnapshot(snapshot, at);
     } on Exception {

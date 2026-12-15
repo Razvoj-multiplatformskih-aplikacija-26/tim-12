@@ -31,6 +31,7 @@ import 'auth/login_screen.dart';
 import 'home/rooms_screen.dart';
 import 'room/proposal/new_proposal_screen.dart';
 import 'room/proposal/proposal_detail_screen.dart';
+import 'room/room_auto_refresh.dart';
 import 'room/room_shell.dart';
 
 GoRouter createRouter({
@@ -85,7 +86,7 @@ GoRouter createRouter({
           child: _OutboxBridge(
             syncer: outboxSyncer,
             userId: _currentUser(authBloc),
-            child: _RuleErrorListener(child: child),
+            child: RoomAutoRefresh(child: _RuleErrorListener(child: child)),
           ),
         );
       },

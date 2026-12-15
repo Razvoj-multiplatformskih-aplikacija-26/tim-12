@@ -4,9 +4,12 @@
 // Ekran samo salje ove dogadjaje; sta oni znace (pravila, port) odlucuje
 // Bloc pozivom domena. Sealed da Bloc mora obraditi svaki dogadjaj.
 import 'package:equatable/equatable.dart';
+import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
 import '../ports/offline_store.dart';
+import '../ports/room_snapshot.dart';
+import '../ports/sync_status.dart';
 
 sealed class ProposalListEvent extends Equatable {
   const ProposalListEvent();
@@ -18,6 +21,12 @@ sealed class ProposalListEvent extends Equatable {
 /// Ucitaj sobu — i prvo ucitavanje i "Pokusaj ponovo".
 final class ProposalsRequested extends ProposalListEvent {
   const ProposalsRequested();
+}
+
+/// Tiho osvezi otvorenu sobu (KT3, tajmer): ekran se menja tek kad stigne
+/// ishod, bez Loading-a i bez vracanja na kes kao kod [ProposalsRequested].
+final class ProposalsRefreshRequested extends ProposalListEvent {
+  const ProposalsRefreshRequested();
 }
 
 /// Slusalac predlaze pesmu.
@@ -62,6 +71,26 @@ final class CacheSnapshotArrived extends ProposalListEvent {
 
   @override
   List<Object?> get props => [cached];
+}
+
+/// Interni dogadjaj (KT3): ishod tihog osvezavanja. Nosi ili [snapshot] ili
+/// [failure]; [startedAtWrite] kaze nad kojim upisom je zahtev krenuo, da
+/// odgovor stariji od korisnikove akcije ne pregazi njen rezultat.
+final class RefreshCompleted extends ProposalListEvent {
+  const RefreshCompleted({
+    required this.startedAtWrite,
+    this.snapshot,
+    this.failure,
+    this.rejection,
+  });
+
+  final int startedAtWrite;
+  final RoomSnapshot? snapshot;
+  final RefreshFailure? failure;
+  final ApiError? rejection;
+
+  @override
+  List<Object?> get props => [startedAtWrite, snapshot, failure, rejection];
 }
 
 /// Interni dogadjaj (KT3): red operacija korisnika se promenio (upis bez
