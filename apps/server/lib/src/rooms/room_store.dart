@@ -176,16 +176,25 @@ Future<void> insertProposal(Session tx, Proposal proposal) async {
   );
 }
 
-/// Menja stanje predloga (bez podatka — `Played` ovde ne prolazi).
+/// Menja stanje predloga; `Played` nosi i vreme pustanja (`played_at`).
 Future<void> setProposalStatus(
   Session tx,
   ProposalId id,
   ProposalStatus status,
 ) async {
-  assert(status is! Played, 'pustanje nosi vreme; nije deo KT2');
   await tx.execute(
-    Sql.named('UPDATE proposals SET status = @status WHERE id = @id'),
-    parameters: {'id': id.value, 'status': proposalStatusToCode(status)},
+    Sql.named(
+      'UPDATE proposals SET status = @status, played_at = @played '
+      'WHERE id = @id',
+    ),
+    parameters: {
+      'id': id.value,
+      'status': proposalStatusToCode(status),
+      'played': switch (status) {
+        Played(:final playedAt) => playedAt,
+        _ => null,
+      },
+    },
   );
 }
 

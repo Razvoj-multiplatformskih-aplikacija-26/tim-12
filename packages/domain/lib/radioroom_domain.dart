@@ -11,6 +11,7 @@ export 'src/models/role.dart';
 export 'src/models/room.dart';
 export 'src/states/room_status.dart';
 export 'src/models/round.dart';
+export 'src/rules/conflict.dart';
 export 'src/rules/permissions.dart';
 export 'src/rules/proposal_rules.dart';
 export 'src/rules/round_resolution.dart';

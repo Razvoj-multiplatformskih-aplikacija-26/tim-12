@@ -32,6 +32,12 @@ String ruleMessage(ProposalRuleError error) => switch (error) {
   NotOwnProposal() => 'Možeš da povučeš samo svoj predlog.',
   ProposalNotWithdrawable() =>
     'Predlog može da se povuče samo dok čeka ishod runde.',
+  NotRoomHost() => 'Pesmu može da pusti samo host ove sobe.',
+  ProposalNotPlayable(:final status) => switch (status) {
+    Removed() =>
+      'Pesma je u međuvremenu uklonjena, pa ne može da se označi kao puštena.',
+    _ => 'Kao puštena može da se označi samo pobednička pesma.',
+  },
   RoomNotOpen(:final status) => switch (status) {
     RoomClosed() =>
       'Soba je zatvorena — u njoj se više ne predlaže i ne glasa.',
@@ -82,6 +88,7 @@ String _actionText(UserAction action) => switch (action) {
   UserAction.vote => 'glasa',
   UserAction.withdrawProposal => 'povlači predloge',
   UserAction.createRoom => 'otvara sobe',
+  UserAction.markPlayed => 'označava pesme kao puštene',
   UserAction.removeProposal => 'uklanja predloge',
   UserAction.closeRoom => 'zatvara sobe',
   UserAction.blockUser => 'blokira naloge',

@@ -32,6 +32,11 @@ void main() {
           ErrorCodes.notOwnProposal,
       const ProposalNotWithdrawable(proposalId: ProposalId('p1')):
           ErrorCodes.proposalNotWithdrawable,
+      const NotRoomHost(roomId: RoomId('r1')): ErrorCodes.notRoomHost,
+      const ProposalNotPlayable(
+        proposalId: ProposalId('p1'),
+        status: Removed(),
+      ): ErrorCodes.proposalNotPlayable,
       const RoomNotOpen(status: RoomPaused()): ErrorCodes.roomNotOpen,
       const RoundClosed(roundId: RoundId('rd1')): ErrorCodes.roundClosed,
     };
@@ -76,6 +81,20 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('krug proposal_not_playable cuva predlog i njegovo stanje', () {
+    final back = ruleErrorFromApi(
+      apiErrorFromRule(
+        const ProposalNotPlayable(
+          proposalId: ProposalId('p7'),
+          status: Removed(),
+        ),
+      ),
+    );
+    expect(back, isA<ProposalNotPlayable>());
+    expect((back as ProposalNotPlayable).proposalId, const ProposalId('p7'));
+    expect(back.status, isA<Removed>());
   });
 
   test('already_voted ne salje voterId na mrezu', () {

@@ -190,4 +190,17 @@ Predlog bez mreže (i povlačenje svog predloga bez mreže) ne pada u grešku: a
 
 **Stanje veze u otvorenoj sobi**: soba se tiho osvežava na svakih 30 s, pa indikator prati vezu i bez akcije korisnika, a izmene sa drugih uređaja stižu same. Odgovor koji je krenuo pre korisnikove akcije se odbacuje, da ne pregazi njen rezultat.
 
+### Sukob i ista namera
+
+Pravilo je u `packages/domain/lib/src/rules/conflict.dart`, a sprovodi ga server: **prva izmena koja stigne na server važi**. Vreme na uređaju se ne gleda, jer sat telefona nije pouzdan.
+
+| Prvo stigne | Zatim stigne | Ishod druge |
+| --- | --- | --- |
+| moderator ukloni pobednika | host ga označi kao puštenog | sukob: odbijena, `proposal_not_playable` |
+| host ga označi kao puštenog | moderator ga ukloni | sukob: odbijena, `proposal_not_removable` |
+| host ga označi kao puštenog | isti host sa drugog uređaja isto to | ista namera: uspeh, važi prvo vreme puštanja |
+| moderator ukloni predlog | slušalac povuče taj svoj predlog | ista namera: uspeh, ostaje uklonjen |
+
+Odbačeno: *poslednja izmena važi* (puštena pesma bi naknadno postala uklonjena, iako su je svi čuli) i *korisnik bira* (host usred puštanja ne treba da rešava sukobe).
+
 **Provera rada bez mreže** (emulator): pokreni sistem kao u KT2 sekciji, uđi u sobu (baza se puni), pa zaustavi server (`docker compose stop server`) i ponovo uđi u sobu — podaci ostaju iz keša, indikator u vrhu sobe pokazuje „Nema veze sa serverom · od HH:mm". Ponovnim ulaskom posle `docker compose start server` podaci se osveže. Isto važi i na telefonu (isključi Wi-Fi/mobilne podatke). **Red operacija**: dok je server zaustavljen, predloži pesmu u Pretrazi — poruka „predlog je sačuvan" i kartica „Čeka slanje" u Glasaj tabu; pokreni server — u roku od najviše 30 s (ili odmah po ulasku u sobu) red se isprazni, kartica nestaje, a predlog je u sobi. Gašenje i ponovno pokretanje aplikacije sa neposlatim redom: predlog se sam pošalje pri prijavi.

@@ -1,6 +1,6 @@
 // Sobe: citanje (`GET /rooms`, `GET /rooms/:id`), predlaganje i glasanje,
 // akcije moderatora (zatvaranje sobe, uklanjanje predloga), povlacenje
-// svog predloga i nova soba. Sve traze prijavu, kao svaka ruta van
+// svog predloga, pustanje pobednika (host) i nova soba. Sve traze prijavu, kao svaka ruta van
 // `publicPaths`.
 //
 // Akcije su posebne rute (`…/remove`, `…/close`), a ne `PATCH {status}`:
@@ -23,7 +23,7 @@
 // isti prevod koji koriste klijenti. Predlozi sobe idu celi, bez stranica —
 // soba ima desetine predloga.
 //
-// Idempotencija (KT3): `propose` i `withdraw` primaju zaglavlje
+// Idempotencija (KT3): `propose` i izmene predloga primaju zaglavlje
 // `Idempotency-Key`. Odgovor se pamti pod kljucem (vezanim za korisnika iz
 // prijave) u istoj transakciji kao efekat; ponovljen isti zahtev vraca
 // sacuvan odgovor bez novog efekta, isti kljuc sa drugim zahtevom je
@@ -77,6 +77,7 @@ final class RoomRoutes {
       ..post('/rooms/:id/votes', vote)
       ..post('/rooms/:id/close', close)
       ..post('/rooms/:id/proposals/:pid/remove', remove)
+      ..post('/rooms/:id/proposals/:pid/played', markPlayed)
       ..post('/rooms/:id/proposals/:pid/withdraw', withdraw);
   }
 
@@ -241,29 +242,63 @@ final class RoomRoutes {
     });
   }
 
+  // Izmene stanja predloga i sukob (KT3, stavka 3; pravilo je u domenu,
+  // `conflict.dart`): soba je zakljucana, pa izmene idu jedna za drugom i
+  // prva koja stigne vazi. Kasnija koja vodi u isto stanje je ista namera
+  // (200, bez upisa), a ona koja ga iskljucuje dobija razlog odbijanja.
+
   /// Moderator uklanja nezavrsen predlog (bilo ciji).
   Future<Response> remove(Request request) {
     final user = request.currentUser;
-    return _inProposal(request, (tx, proposal) async {
-      final violation = firstViolation([
+    return _changeProposal(
+      request,
+      target: (now) => const Removed(),
+      check: (view, proposal) => firstViolation([
         checkAllowed(user: user, action: UserAction.removeProposal),
         checkRemovable(proposal: proposal),
-      ]);
-      if (violation != null) return ruleErrorResponse(violation);
-      return _markRemoved(tx, proposal);
-    });
+      ]),
+    );
+  }
+
+  /// Host sobe oznacava pobednika kao pustenog. Vreme pustanja je vreme
+  /// servera kad je zahtev stigao, kao i za sva ostala pravila.
+  Future<Response> markPlayed(Request request) {
+    final user = request.currentUser;
+    return _changeProposal(
+      request,
+      target: Played.new,
+      check: (view, proposal) => checkCanMarkPlayed(
+        user: user,
+        room: view.room,
+        proposal: proposal,
+      ).error,
+    );
   }
 
   /// Slusalac povlaci SVOJ predlog dok ceka ishod; tudj predlog server
   /// odbija (`not_own_proposal`). Povucen predlog prelazi u `removed` —
   /// domen nema posebno stanje, a `canTransition` taj prelaz vec dozvoljava.
-  ///
-  /// Idempotentno (KT3) kao [propose]: telo (iako akcija ne koristi njegov
-  /// sadrzaj) ulazi u hash zahteva, pa je isti kljuc sa drugim telom
-  /// odbijen. Klijent ga salje uvek isto (`{proposalId}`), iz reda ili
-  /// online.
-  Future<Response> withdraw(Request request) async {
+  Future<Response> withdraw(Request request) {
     final user = request.currentUser;
+    return _changeProposal(
+      request,
+      target: (now) => const Removed(),
+      check: (view, proposal) =>
+          checkCanWithdraw(user: user, proposal: proposal).error,
+    );
+  }
+
+  /// Prevodi predlog iz putanje (`:pid`) u stanje [target] ako [check] ne
+  /// nadje prekrsaj; predlog van sobe je `404 proposal_not_found`.
+  ///
+  /// Idempotentno kao [propose]: i telo ulazi u hash zahteva, iako ga akcija
+  /// ne koristi; klijent ga salje uvek isto (`{proposalId}`).
+  Future<Response> _changeProposal(
+    Request request, {
+    required ProposalStatus Function(DateTime now) target,
+    required ProposalRuleError? Function(RoomView view, Proposal proposal)
+    check,
+  }) async {
     final proposalId = request.rawPathParameters[#pid]!;
     final rawBody = await request.readAsString();
     return _idempotentInRoom(
@@ -276,35 +311,17 @@ final class RoomRoutes {
         if (proposal == null) {
           return _apiErrorOutcome(ErrorCodes.proposalNotFound);
         }
-        final outcome = checkCanWithdraw(user: user, proposal: proposal);
-        if (outcome.error case final error?) return _ruleErrorOutcome(error);
-        final removed = proposal.withStatus(const Removed());
-        await setProposalStatus(tx, removed.id, removed.status);
-        return (status: 200, body: removed.toDto().toJson());
+        final status = target(now);
+        if (check(view, proposal) case final error?) {
+          return isSameIntent(error: error, proposal: proposal, target: status)
+              ? (status: 200, body: proposal.toDto().toJson())
+              : _ruleErrorOutcome(error);
+        }
+        final changed = proposal.withStatus(status);
+        await setProposalStatus(tx, changed.id, changed.status);
+        return (status: 200, body: changed.toDto().toJson());
       },
     );
-  }
-
-  Future<Response> _markRemoved(Session tx, Proposal proposal) async {
-    final removed = proposal.withStatus(const Removed());
-    await setProposalStatus(tx, removed.id, removed.status);
-    return jsonResponse(removed.toDto().toJson());
-  }
-
-  /// Kao [_inRoom], za predlog iz putanje (`:pid`) u toj sobi; predlog van
-  /// sobe je `404 proposal_not_found`.
-  Future<Response> _inProposal(
-    Request request,
-    Future<Response> Function(Session tx, Proposal proposal) action,
-  ) {
-    final proposalId = request.rawPathParameters[#pid]!;
-    return _inRoom(request, (tx, view, now) async {
-      final proposal = view.proposals
-          .where((p) => p.id.value == proposalId)
-          .firstOrNull;
-      if (proposal == null) return errorResponse(ErrorCodes.proposalNotFound);
-      return action(tx, proposal);
-    });
   }
 
   /// Jedna transakcija nad sobom iz putanje: zakljucavanje, zatvaranje

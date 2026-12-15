@@ -81,6 +81,8 @@ abstract final class ErrorCodes {
   static const actionNotAllowed = 'action_not_allowed';
   static const notOwnProposal = 'not_own_proposal';
   static const proposalNotWithdrawable = 'proposal_not_withdrawable';
+  static const notRoomHost = 'not_room_host';
+  static const proposalNotPlayable = 'proposal_not_playable';
   static const roomNotOpen = 'room_not_open';
   static const roundClosed = 'round_closed';
 
@@ -113,6 +115,8 @@ abstract final class ErrorCodes {
     actionNotAllowed,
     notOwnProposal,
     proposalNotWithdrawable,
+    notRoomHost,
+    proposalNotPlayable,
     roomNotOpen,
     roundClosed,
     roomNotFound,
@@ -132,7 +136,8 @@ abstract final class ErrorCodes {
     userBlocked ||
     backofficeNotAllowed ||
     actionNotAllowed ||
-    notOwnProposal => 403,
+    notOwnProposal ||
+    notRoomHost => 403,
     roomNotFound || proposalNotFound => 404,
     alreadyVotedInRound || idempotencyKeyConflict => 409,
     tooManyActiveProposals ||
@@ -142,6 +147,7 @@ abstract final class ErrorCodes {
     roomNotClosable ||
     roomNameEmpty ||
     proposalNotWithdrawable ||
+    proposalNotPlayable ||
     roomNotOpen ||
     roundClosed => 422,
     catalogUnavailable => 503,

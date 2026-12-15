@@ -99,6 +99,22 @@ void main() {
     );
   });
 
+  test('pustanje: uklonjena pesma ima svoj razlog', () {
+    const id = ProposalId('p7');
+    expect(
+      ruleMessage(
+        const ProposalNotPlayable(proposalId: id, status: Removed()),
+      ),
+      'Pesma je u međuvremenu uklonjena, pa ne može da se označi kao puštena.',
+    );
+    expect(
+      ruleMessage(
+        const ProposalNotPlayable(proposalId: id, status: InVoting()),
+      ),
+      'Kao puštena može da se označi samo pobednička pesma.',
+    );
+  });
+
   test('soba koja nije otvorena: poruka po stanju', () {
     expect(
       ruleMessage(const RoomNotOpen(status: RoomClosed())),
