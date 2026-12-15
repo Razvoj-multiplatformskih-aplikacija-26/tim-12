@@ -6,7 +6,10 @@
 // * Sta se ponavlja: samo operacije sa statusom `pending` koje su tehnički
 //   pale (mreža, server nedostupan, istek vremena) — bilo da su pale online
 //   pa otišle u red, bilo pri slanju iz reda.
-// * Sta se NE ponavlja: serversko odbijanje (`ServerRejected`: pravilo ili
+// * Istekla ili povucena prijava (401 `session_expired`/`unauthenticated`)
+//   nije odluka o operaciji: ostaje `pending` i šalje se kad se isti
+//   korisnik ponovo prijavi.
+// * Sta se NE ponavlja: ostalo serversko odbijanje (`ServerRejected`: pravilo ili
 //   konflikt) — operacija prelazi u `rejected`, čeka da je korisnik
 //   potvrdi i više se ne šalje.
 // * Posle koliko vremena: eksponencijalno sa kapom —
@@ -18,6 +21,8 @@
 //
 // Samo vreme slanja racuna server po svom satu (createdAt je vreme na
 // uredjaju i ne utice na pravila).
+import 'package:radioroom_contract/radioroom_contract.dart';
+
 import '../ports/offline_store.dart';
 
 /// Pauze pre sledeceg pokusaja, po broju vec napravljenih pokusaja:
@@ -39,6 +44,12 @@ Duration outboxBackoffFor(int attempts) {
       ? outboxBackoff.last
       : outboxBackoff[index];
 }
+
+/// Da li je server odbio prijavu, a ne samu operaciju: takva operacija
+/// ostaje u redu i ceka da se njen korisnik ponovo prijavi.
+bool isSessionRejection(ApiError error) =>
+    error.code == ErrorCodes.sessionExpired ||
+    error.code == ErrorCodes.unauthenticated;
 
 /// Da li je operacija [operation] dospela za slanje u trenutku [now]:
 /// salje se samo `pending` i samo kad je od poslednjeg pokusaja prosla

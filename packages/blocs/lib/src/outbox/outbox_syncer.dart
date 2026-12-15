@@ -9,6 +9,9 @@
 // * uspeh (ukljucujuci replay sacuvanog odgovora) -> `markSent` (izlazi iz reda);
 // * `ServerRejected` (pravilo, konflikt) -> `markRejected` sa kodom i
 //   podacima; ostaje u redu ali se vise ne salje (korisnik potvrdjuje);
+// * mrtva prijava (401 `session_expired` / `unauthenticated`) -> ostaje
+//   `pending` i prekida prolaz: server nije odlucivao o operaciji, pa ona
+//   ceka da se isti korisnik ponovo prijavi;
 // * tehnicki kvar (mreza, istek) -> ostaje `pending` sa zabelezenim
 //   pokusajem (backoff); tehnicki kvar prekida prolaz — ako je mreza pala,
 //   nema smisla cekati istek za svaku operaciju redom.
@@ -132,6 +135,9 @@ final class OutboxSyncer {
       await _store.markSent(operation.idempotencyKey);
       return _AttemptOutcome.sent;
     } on ServerRejected catch (rejected) {
+      if (isSessionRejection(rejected.error)) {
+        return _AttemptOutcome.retryLater;
+      }
       await _store.markRejected(
         idempotencyKey: operation.idempotencyKey,
         code: rejected.error.code,

@@ -183,7 +183,8 @@ Predlog bez mreže (i povlačenje svog predloga bez mreže) ne pada u grešku: a
 - **Kada se šalje** (bez akcije korisnika): pri prijavi/pokretanju aplikacije (uključujući obnovljenu sesiju), na tajmeru svakih 30 s dok je korisnik prijavljen i odmah (bez čekanja pauze) kad se soba uspešno osveži sa servera. Kad slanje nešto reši, soba se osveži.
 - **Pravilo ponavljanja** (`packages/blocs/lib/src/outbox/outbox_retry.dart`, zapisano i u kodu):
   - ponavlja se samo `pending` operacija koja je tehnički pala (mreža, server nedostupan, istek vremena) — posle **5 s → 15 s → 1 min → 5 min** (kap; posle toga svakih 5 minuta);
-  - serversko odbijanje (`ServerRejected`: pravilo ili konflikt) se **ne ponavlja** — operacija prelazi u `rejected` sa kodom i podacima razloga i čeka potvrdu korisnika;
+  - istekla ili povučena prijava (401 `session_expired` / `unauthenticated`) nije odluka o operaciji: ostaje `pending` i šalje se kad se **isti korisnik** ponovo prijavi;
+  - ostalo serversko odbijanje (`ServerRejected`: pravilo ili konflikt) se **ne ponavlja** — operacija prelazi u `rejected` sa kodom i podacima razloga i čeka potvrdu korisnika;
   - staje kad je red prazan, kad su preostale samo odbijene operacije ili kad nema prijavljenog korisnika; nema maksimalnog broja pokušaja (mreža na žurci ume da nestane na duže, a upis je sačuvan u bazi);
   - tehnički kvar prekida jedan prolaz (ne čeka se istek za svaku operaciju redom).
 

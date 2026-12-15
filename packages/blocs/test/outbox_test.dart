@@ -267,6 +267,42 @@ void main() {
       ).called(1);
     });
 
+    for (final code in [ErrorCodes.sessionExpired, ErrorCodes.unauthenticated]) {
+      test('mrtva prijava ($code): red ostaje pending, salje se posle nove prijave', () async {
+        final store = FakeOfflineStore(
+          outbox: [_op(key: 'kljuc-1'), _op(key: 'kljuc-2')],
+        );
+        var sessionValid = false;
+        final sentKeys = <String?>[];
+        when(
+          () => repository.propose(
+            roomId: any(named: 'roomId'),
+            song: any(named: 'song'),
+            proposedBy: any(named: 'proposedBy'),
+            idempotencyKey: any(named: 'idempotencyKey'),
+          ),
+        ).thenAnswer((call) async {
+          sentKeys.add(call.namedArguments[#idempotencyKey] as String?);
+          if (!sessionValid) throw ServerRejected(ApiError(code: code));
+          return _proposal();
+        });
+
+        expect(await syncerWith(store).flushFor(_user), 0);
+        expect(
+          store.outboxNow.map((op) => op.status),
+          everyElement(OutboxStatus.pending),
+        );
+        // Prolaz je prekinut: druga operacija nije ni pokusana.
+        expect(sentKeys, ['kljuc-1']);
+
+        sessionValid = true;
+        final later = _now.add(const Duration(minutes: 10));
+        expect(await syncerWith(store, at: later).flushFor(_user), 2);
+        expect(store.outboxNow, isEmpty);
+        expect(sentKeys, ['kljuc-1', 'kljuc-1', 'kljuc-2']);
+      });
+    }
+
     test('tehnicki kvar: ostaje pending, backoff vazi, sledeci pokusaj uspeva', () async {
       final store = FakeOfflineStore(outbox: [_op()]);
       var calls = 0;
