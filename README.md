@@ -91,7 +91,7 @@ curl localhost:8080/health  # -> {"status":"ok"}
 flutter pub get          # iz korena: resava sve pakete odjednom (jedan pubspec.lock)
 cd apps/mobile
 flutter run              # mobilna aplikacija (Android/iOS)
-flutter run -d chrome    # mobilna u pregledacu (bez emulatora)
+flutter run -d chrome    # mobilna u pregledacu (bez emulatora; samo uz mrezu, bez lokalne baze)
 cd ../backoffice
 flutter run              # backoffice (Linux/macOS desktop; za veb: flutter run -d chrome)
 ```

@@ -8,7 +8,7 @@
 // rada (`onAuthFailure`) mesto sastavljanja ubacuje u AuthBloc kao
 // `SessionExpired`, pa cuvar ruta vraca korisnika na prijavu.
 //
-// KT3: lokalna baza (`DriftOfflineStore`) se daje Bloc-ovima kroz ruter —
+// KT3: lokalna baza (`openOfflineStore`) se daje Bloc-ovima kroz ruter —
 // ekrani podatke dobijaju iz baze kroz tok, a bez mreze vide poslednji
 // kes. Odjava/istek prijave kes brise sa uredjaja (red operacija ostaje
 // za svog korisnika, vidi `clearSessionData`). Red operacija salje
@@ -25,7 +25,7 @@ import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import 'auth/secure_token_store.dart';
-import 'data/local/drift_offline_store.dart';
+import 'data/local/open_offline_store.dart';
 import 'outbox_auto_sync.dart';
 import 'rejected_notices.dart';
 import 'router.dart';
@@ -39,18 +39,21 @@ void main() {
     onAuthFailure: (_) => authBloc.add(const SessionExpired()),
   );
   final repository = HttpProposalRepository(api);
-  // Lokalna baza za rad bez mreze (KT3): kes + red, iza porta u blocs.
-  final offlineStore = DriftOfflineStore.production();
+  // Lokalna baza za rad bez mreze (KT3): kes + red, iza porta u blocs. U
+  // pregledacu je nema (`null`), pa nema ni reda ni njegovog slanja.
+  final offlineStore = openOfflineStore();
   // Red operacija salje se istim repozitorijumom (isti port kao online).
-  final outboxSyncer = OutboxSyncer(
-    repository: repository,
-    store: offlineStore,
-    // Vlasnik reda mora i dalje biti prijavljen dok se red salje.
-    currentUser: () => switch (authBloc.state) {
-      Authenticated(:final user) => user.id,
-      _ => null,
-    },
-  );
+  final outboxSyncer = offlineStore == null
+      ? null
+      : OutboxSyncer(
+          repository: repository,
+          store: offlineStore,
+          // Vlasnik reda mora i dalje biti prijavljen dok se red salje.
+          currentUser: () => switch (authBloc.state) {
+            Authenticated(:final user) => user.id,
+            _ => null,
+          },
+        );
   authBloc = AuthBloc(
     repository: HttpAuthRepository(api),
     tokenStore: tokenStore,
