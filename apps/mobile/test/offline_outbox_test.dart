@@ -76,6 +76,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);
@@ -152,6 +153,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);
@@ -191,6 +193,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);
@@ -249,6 +252,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);

@@ -16,6 +16,10 @@
 //   pokusajem (backoff); tehnicki kvar prekida prolaz — ako je mreza pala,
 //   nema smisla cekati istek za svaku operaciju redom.
 //
+// Zahtev nosi token trenutne prijave, pa se pre svake operacije proverava
+// da je vlasnik reda i dalje prijavljen: odjava ili prijava drugog usred
+// prolaza zaustavlja slanje, a ostatak reda ceka svog vlasnika.
+//
 // Raspored poziva (pri pokretanju, na povratku veze, tajmer) nije ovde:
 // syncer je cist Dart i testira se bez sata i bez mreze.
 import 'dart:async';
@@ -34,13 +38,18 @@ final class OutboxSyncer {
   OutboxSyncer({
     required ProposalRepository repository,
     required OfflineStore store,
+    required UserId? Function() currentUser,
     DateTime Function()? clock,
   }) : _repository = repository,
        _store = store,
+       _currentUser = currentUser,
        _clock = clock ?? DateTime.now;
 
   final ProposalRepository _repository;
   final OfflineStore _store;
+
+  /// Ko je prijavljen u ovom trenutku, ili `null` kad nema prijave.
+  final UserId? Function() _currentUser;
   final DateTime Function() _clock;
 
   bool _flushing = false;
@@ -72,6 +81,7 @@ final class OutboxSyncer {
             ? operation.status == OutboxStatus.pending
             : isOutboxDue(operation, now);
         if (!due) continue;
+        if (_currentUser() != userId) break;
         final outcome = await _attempt(operation, now);
         if (outcome == _AttemptOutcome.retryLater) break;
         resolved++;

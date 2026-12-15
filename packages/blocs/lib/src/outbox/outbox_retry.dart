@@ -16,7 +16,8 @@
 //   `5s → 15s → 1min → 5min`, posle toga svakih 5 minuta dok ne prođe.
 // * Kada staje: kad je red prazan; kad su preostale operacije `rejected`
 //   (čekaju korisnika); kad nema prijavljenog korisnika (red je vezan za
-//   `userId` i ne šalje se u ime drugog). Nema maksimalnog broja pokušaja —
+//   `userId` i ne šalje se u ime drugog) — i usred prolaza, jer se vlasnik
+//   proverava pre svake operacije. Nema maksimalnog broja pokušaja —
 //   mreža na žurci zna da nestane na duže, a upis sacuvan u bazi čeka.
 //
 // Samo vreme slanja racuna server po svom satu (createdAt je vreme na

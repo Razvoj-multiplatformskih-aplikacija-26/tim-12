@@ -44,6 +44,11 @@ void main() {
   final outboxSyncer = OutboxSyncer(
     repository: repository,
     store: offlineStore,
+    // Vlasnik reda mora i dalje biti prijavljen dok se red salje.
+    currentUser: () => switch (authBloc.state) {
+      Authenticated(:final user) => user.id,
+      _ => null,
+    },
   );
   authBloc = AuthBloc(
     repository: HttpAuthRepository(api),
