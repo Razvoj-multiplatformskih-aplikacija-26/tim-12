@@ -17,6 +17,7 @@ workspace:
   - packages/blocs
   - packages/api_client
   - packages/ui
+  - plugins/media_volume
   - apps/mobile
   - apps/backoffice
   - apps/server

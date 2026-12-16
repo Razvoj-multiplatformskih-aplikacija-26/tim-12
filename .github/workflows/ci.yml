@@ -44,7 +44,7 @@ jobs:
 
       - name: Test packages and apps
         run: |
-          for dir in packages/*/ apps/*/; do
+          for dir in packages/*/ plugins/*/ apps/*/; do
             if [ -d "${dir}test" ]; then
               echo "::group::${dir}"
               (cd "${dir}" && flutter test)

@@ -39,6 +39,7 @@ GoRouter createRouter({
   required AuthBloc authBloc,
   OfflineStore? offlineStore,
   OutboxSyncer? outboxSyncer,
+  MediaVolumeControl? mediaVolume,
   VoidCallback? onSimulateError,
   ValueListenable<ThemeMode>? themeMode,
   VoidCallback? onToggleTheme,
@@ -120,6 +121,7 @@ GoRouter createRouter({
           builder: (_, state) => RoomShell(
             roomId: RoomId(state.pathParameters['roomId']!),
             currentUser: _currentUser(authBloc),
+            mediaVolume: mediaVolume,
             onSimulateError: onSimulateError,
             themeMode: themeMode,
             onToggleTheme: onToggleTheme,

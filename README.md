@@ -206,3 +206,22 @@ Odbačeno: *poslednja izmena važi* (puštena pesma bi naknadno postala uklonjen
 **Na uređaju**: izmena koja čeka slanje ima oznaku „Čeka slanje", a predlog na ekranu ostaje kakav je na serveru. Kad server odbije izmenu, ona se više ne šalje, soba se osvežava, a iznad svih ekrana stoji poruka sa razlogom i dugmetom „U redu" (`apps/mobile/lib/rejected_notices.dart`). Poruka se čita iz trajnog reda, pa je korisnik vidi i na drugom ekranu i posle ponovnog pokretanja; iz reda izlazi tek kad je potvrdi.
 
 **Provera rada bez mreže** (emulator): pokreni sistem kao u KT2 sekciji, uđi u sobu (baza se puni), pa zaustavi server (`docker compose stop server`) i ponovo uđi u sobu — podaci ostaju iz keša, indikator u vrhu sobe pokazuje „Nema veze sa serverom · od HH:mm". Ponovnim ulaskom posle `docker compose start server` podaci se osveže. Isto važi i na telefonu (isključi Wi-Fi/mobilne podatke). **Red operacija**: dok je server zaustavljen, predloži pesmu u Pretrazi — poruka „predlog je sačuvan" i kartica „Čeka slanje" u Glasaj tabu; pokreni server — u roku od najviše 30 s (ili odmah po ulasku u sobu) red se isprazni, kartica nestaje, a predlog je u sobi. Gašenje i ponovno pokretanje aplikacije sa neposlatim redom: predlog se sam pošalje pri prijavi.
+
+### Plugin: jačina zvuka medija
+
+Host pre puštanja pobednika na tabu „Trenutno" vidi i podešava jačinu zvuka svog telefona, da publika čuje pesmu. Slušaoci tu karticu nemaju.
+
+| Deo | Gde |
+| --- | --- |
+| port `MediaVolumeControl` (čist Dart) | `packages/blocs/lib/src/ports/media_volume_control.dart` |
+| definicija veze Dart–Kotlin (Pigeon), jedino mesto | `plugins/media_volume/pigeons/media_volume.dart` |
+| adapter porta | `plugins/media_volume/lib/src/platform_media_volume.dart` |
+| nativni kôd (`AudioManager`, `STREAM_MUSIC`) | `plugins/media_volume/android/src/main/kotlin/…/MediaVolumePlugin.kt` |
+| ekran | `apps/mobile/lib/room/tabs/volume_card.dart` |
+
+- **Samo Android.** Na iOS-u i u pregledaču na Pigeon poziv nema ko da odgovori; adapter to prevodi u `MediaVolumeUnavailable`, a kartica kaže da podešavanje nije dostupno. Isto važi za uređaj sa nepromenljivom jačinom. Ostatak aplikacije radi normalno. Provera: `flutter run -d chrome`, prijava kao `luka`, soba „Petak u Studentskom", tab „Trenutno".
+- **Dozvola nije potrebna**: Android jačinu medija daje svakoj aplikaciji.
+- **Prikazuje se ono što uređaj vrati**, ne ono što je traženo. Jačina se ponovo čita pri otvaranju taba i povratku u aplikaciju.
+- Odbačeno: ručni `MethodChannel` (imena metoda i tipovi bi se pisali dva puta, u Dartu i Kotlinu, a greška se vidi tek u radu).
+
+Generisani fajlovi (`*.g.dart`, `*.g.kt`) su komitovani; prave se sa `dart run pigeon --input pigeons/media_volume.dart` iz `plugins/media_volume`.
