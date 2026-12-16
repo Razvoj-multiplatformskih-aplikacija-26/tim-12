@@ -14,9 +14,9 @@ import 'package:radioroom_mapping/radioroom_mapping.dart';
 String proposeSongPayload(Song song) =>
     jsonEncode(CreateProposalRequest(song: song.toDto()).toJson());
 
-/// Telo `POST /rooms/:id/proposals/:pid/withdraw` — uvek `{proposalId}`,
-/// da telo bude isto bez obzira kako je poziv stigao (online ili iz reda).
-String withdrawProposalPayload(ProposalId proposalId) =>
+/// Telo izmene predloga (`…/withdraw`, `…/remove`, `…/played`) — uvek
+/// `{proposalId}`, da telo bude isto bez obzira kako je poziv stigao (online ili iz reda).
+String proposalChangePayload(ProposalId proposalId) =>
     jsonEncode({'proposalId': proposalId.value});
 
 /// Pesma iz sacuvanog payload-a predloga, ili `null` kad je payload
@@ -29,9 +29,9 @@ Song? songFromProposePayload(String payloadJson) {
   }
 }
 
-/// ID predloga iz sacuvanog payload-a povlacenja, ili `null` kad je
+/// ID predloga iz sacuvanog payload-a izmene predloga, ili `null` kad je
 /// payload ostecen.
-ProposalId? proposalIdFromWithdrawPayload(String payloadJson) {
+ProposalId? proposalIdFromPayload(String payloadJson) {
   try {
     final value = _map(payloadJson)['proposalId'];
     return value is String && value.isNotEmpty ? ProposalId(value) : null;

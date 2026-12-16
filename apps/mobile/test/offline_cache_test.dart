@@ -59,6 +59,32 @@ void main() {
     expect(find.textContaining('Nema veze sa serverom'), findsOneWidget);
   });
 
+  testWidgets('otvorena soba sama primeti prekid i povratak veze', (tester) async {
+    final repository = FakeProposalRepository(clock: () => _now, delay: _delay);
+    await _pumpApp(
+      tester,
+      repository: repository,
+      store: FakeOfflineStore(),
+      location: '/soba/r1',
+    );
+    await tester.pump(_delay);
+    await tester.pump();
+    expect(find.textContaining('Osveženo u'), findsOneWidget);
+
+    repository.failNext = true;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(_delay);
+    await tester.pump();
+    expect(find.textContaining('Nema veze sa serverom'), findsOneWidget);
+    expect(find.text('Fuego'), findsWidgets);
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(_delay);
+    await tester.pump();
+    expect(find.textContaining('Nema veze sa serverom'), findsNothing);
+    expect(find.textContaining('Osveženo u'), findsOneWidget);
+  });
+
   testWidgets('svez odgovor sa servera se upise u kes', (tester) async {
     final store = FakeOfflineStore();
     final repository = FakeProposalRepository(clock: () => _now, delay: _delay);

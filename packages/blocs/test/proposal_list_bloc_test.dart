@@ -447,22 +447,22 @@ void main() {
           ),
         );
 
-    test('canWithdraw: samo svoj predlog koji ceka ishod', () {
+    test('canChange: povlaci se samo svoj predlog koji ceka ishod', () {
       final bloc = build();
-      expect(bloc.canWithdraw(own), isTrue);
-      expect(bloc.canWithdraw(foreign), isFalse);
-      expect(bloc.canWithdraw(ownWinner), isFalse);
+      expect(bloc.canChange(OutboxKind.withdrawProposal, _room, own), isTrue);
+      expect(bloc.canChange(OutboxKind.withdrawProposal, _room, foreign), isFalse);
+      expect(bloc.canChange(OutboxKind.withdrawProposal, _room, ownWinner), isFalse);
       bloc.close();
     });
 
-    test('canWithdraw: moderator u mobilnoj ne povlaci ni svoj', () {
+    test('canChange: moderator u mobilnoj ne povlaci ni svoj', () {
       final bloc = ProposalListBloc(
         repository: repository,
         roomId: _roomId,
         currentUser: _user,
         currentRole: Role.moderator,
       );
-      expect(bloc.canWithdraw(own), isFalse);
+      expect(bloc.canChange(OutboxKind.withdrawProposal, _room, own), isFalse);
       bloc.close();
     });
 

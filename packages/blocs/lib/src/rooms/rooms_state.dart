@@ -34,15 +34,20 @@ final class RoomsLoaded extends RoomsState {
   const RoomsLoaded({
     required this.rooms,
     this.ruleError,
+    this.lastCreated,
     this.sync = const SyncStatus(),
   });
 
   final List<Room> rooms;
   final ProposalRuleError? ruleError;
+
+  /// Soba koju je korisnik upravo napravio: ekran ulazi bas u nju. Duza
+  /// lista nije znak za to — sobu je mogao da otvori i drugi host.
+  final Room? lastCreated;
   final SyncStatus sync;
 
   @override
-  List<Object?> get props => [rooms, ruleError, sync];
+  List<Object?> get props => [rooms, ruleError, lastCreated, sync];
 }
 
 /// Greska porta. Bez teksta — ekran nudi "Pokusaj ponovo".

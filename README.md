@@ -61,7 +61,7 @@ STANJA PREDLOGA (canTransition)
 Svaki slušalac ima jedan glas po rundi, najviše 3 aktivna predloga i ne može predložiti pesmu koja je puštena u poslednjih sat vremena. Pobednika određuju glasovi svih slušalaca u sobi, pa ga konačno bira server kada runda istekne. Ako je rezultat nerešen, pobeđuje ranije predložena pesma. Glas koji stigne posle zatvaranja runde se odbacuje. Predlozi koji su izgubili rundu, a imali su bar jedan glas, vraćaju se u sledeću rundu kao novi predlozi (najviše 5, po rangu iz izgubljene runde).
 
 ### 4. Rad bez mreže
-Slušalac može predložiti pesmu i povući svoj predlog i bez mreže. Operacija se čuva lokalno u trajnom redu i šalje serveru kad se veza vrati: predlog ulazi u tekuću rundu ako je još otvorena, a ako nije, u sledeću. Glasanje namerno radi samo uz mrežu jer rok runde određuje server.
+Slušalac može predložiti pesmu i povući svoj predlog i bez mreže. Isto važi za hosta, koji pobedničku pesmu označava kao puštenu, i za moderatora, koji u mobilnoj aplikaciji uklanja predlog. Operacija se čuva lokalno u trajnom redu i šalje serveru kad se veza vrati: predlog ulazi u tekuću rundu ako je još otvorena, a ako nije, u sledeću. Glasanje namerno radi samo uz mrežu jer rok runde određuje server.
 
 ### 5. Posao za osoblje
 Moderator u backoffice-u radi sa tabelama svih soba, predloga i korisnika istovremeno: filtrira i sortira prijave, pregleda istoriju glasanja po sobi i masovno uklanja predloge ili blokira naloge. Za takav posao potreban je veći ekran.
@@ -91,7 +91,7 @@ curl localhost:8080/health  # -> {"status":"ok"}
 flutter pub get          # iz korena: resava sve pakete odjednom (jedan pubspec.lock)
 cd apps/mobile
 flutter run              # mobilna aplikacija (Android/iOS)
-flutter run -d chrome    # mobilna u pregledacu (bez emulatora)
+flutter run -d chrome    # mobilna u pregledacu (bez emulatora; samo uz mrezu, bez lokalne baze)
 cd ../backoffice
 flutter run              # backoffice (Linux/macOS desktop; za veb: flutter run -d chrome)
 ```
@@ -158,7 +158,7 @@ Server rute (`apps/server`, Relic 1.2.0): `GET /health`, `POST /auth/login|logou
 
 Bez mreže najduže stoji posao **slušaoca u mobilnoj aplikaciji**: telefon nosi na žurku, u prostor gde signal puca, i tamo predlaže pesme dok sluša. Taj posao bez veze mora da može: da vidi sobu i predloge (poslednje stanje), da napiše predlog pesme i da povuče svoj predlog — sve to će mreža proslediti serveru kad se vrati, bez gubitka. Isti podaci postoje na više uređaja (slušaoci u sobi, moderator u backoffice-u), a šta ko sme na njima odlučuje i dalje server po istim pravilima iz domena.
 
-Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz žičanu/zidnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema samo kaže da veze nema; ništa ne glumi.
+Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz žičanu/zidnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema kaže „Nema veze sa serverom" i nudi ponovni pokušaj; ništa ne glumi.
 
 Iz istog razloga **glasanje namerno radi samo uz mrežu**: rok runde određuje server, a glas posle isteka runde se odbacuje — glasanje bez mreže "za svaki slučaj" bilo bi tiho izgubljeno ili, gore, važilo po satu telefona. Predlog i povlačenje smeju da kasne (ulaze u sledeću otvorenu rundu; povlačenje proverava server), glasanje ne sme.
 
@@ -170,7 +170,7 @@ Lokalna baza je drift/SQLite u mobilnoj aplikaciji, iza porta `OfflineStore` u `
 
 Pri pokretanju aplikacije bez mreže (`SessionRestored`) token i profil poslednjeg prijavljenog korisnika ostaju u bezbednom skladištu, pa se aplikacija otvara odmah kao prijavljen korisnik sa poslednjim keširanim podacima; ako je sesija u međuvremenu istekla na serveru, prvi poziv po povratku veze vraća 401 i odjavljuje sesiju uz poruku da je prijava istekla.
 
-Podaci prijave (keš soba, snimaka i profil korisnika) se na odjavi i pri isteku prijave brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
+Podaci prijave (keš soba, snimaka i profil korisnika) se na odjavi i pri isteku prijave brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ako ima neposlatih izmena, aplikacija pre odjave kaže koliko ih je i da će biti poslate kad se isti korisnik ponovo prijavi, a korisnik može da odustane. Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
 
 Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša (`kt3/cache`) je ožičen — ekrani sobe, detalja i liste soba podatke dobijaju iz lokalne baze kroz tok, odgovori servera se u bazu upisuju pre prikaza, a bez mreže poslednji snimak ostaje uz indikator stanja veze i vremena poslednjeg osvežavanja (razlog razlikuje „nema veze" od „server odbio"). Red operacija i tačno-jednom su u `kt3/outbox` (opis ispod), sukob (odbijena operacija izlazi iz reda uz poruku) u `kt3/conflict`.
 
@@ -178,13 +178,31 @@ Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša 
 
 Predlog bez mreže (i povlačenje svog predloga bez mreže) ne pada u grešku: ako je poslednje osvežavanje palo zbog mreže, operacija ide u **trajni red** u drift bazi (`outbox`) i ekran je odmah vidi kao „Čeka slanje" (predlog još nije u snimku sobe — prikazuje se iz reda). Isto važi i kad online poziv padne tehnički u letu: ista operacija (isti ključ i isti payload) prelazi u red, pa ponovni pokušaj ne pravi duplikat. Red je vezan za `userId` i ne šalje se u ime drugog korisnika; preživljava gašenje aplikacije.
 
-- **Ključ idempotencije**: svaka operacija dobija UUID v4 **pri upisu u red** (`newIdempotencyKey`) i nosi ga uz svaki pokušaj u zaglavlju `Idempotency-Key` (`POST /rooms/:id/proposals`, `POST /rooms/:id/proposals/:pid/withdraw`). Online poziv nosi isti ključ; payload se pravi jednom i čuva doslovno (`CreateProposalRequest` JSON, odnosno `{"proposalId": ...}` za povlačenje) — ponovljeni zahtev je isti zahtev.
+- **Ključ idempotencije**: svaka operacija dobija UUID v4 **pri upisu u red** (`newIdempotencyKey`) i nosi ga uz svaki pokušaj u zaglavlju `Idempotency-Key` (`POST /rooms/:id/proposals`, `POST /rooms/:id/proposals/:pid/withdraw|remove|played`). Online poziv nosi isti ključ; payload se pravi jednom i čuva doslovno (`CreateProposalRequest` JSON, odnosno `{"proposalId": ...}` za izmene predloga) — ponovljeni zahtev je isti zahtev.
 - **Server** (`apps/server`, migracija `002_idempotency.sql`, tabela `idempotency_keys`) pamti konačan odgovor (status + JSON telo) pod ključem vezanim za korisnika iz prijave, u **istoj transakciji** kao efekat operacije, u trajanju od **24 sata** (`idempotencyKeyTtl` — pokriva celu žurku i sutrašnji povratak mreže; istekao ključ se zamenjuje pri novom upisu). Za pravila važi isključivo **vreme servera** kada je zahtev stigao (vreme nastanka na uređaju `createdAt` služi samo za redosled u lokalnom redu). Hash zahteva je `sha256(metoda + putanja + sirovo telo)`: isti ključ + isti hash = sačuvan odgovor bez novog efekta (replay); isti ključ + drugi hash = `409 idempotency_key_conflict`. Bez zaglavlja ponašanje je staro. 401/5xx se ne pamte (nisu odluka o operaciji).
 - **Kada se šalje** (bez akcije korisnika): pri prijavi/pokretanju aplikacije (uključujući obnovljenu sesiju), na tajmeru svakih 30 s dok je korisnik prijavljen i odmah (bez čekanja pauze) kad se soba uspešno osveži sa servera. Kad slanje nešto reši, soba se osveži.
 - **Pravilo ponavljanja** (`packages/blocs/lib/src/outbox/outbox_retry.dart`, zapisano i u kodu):
   - ponavlja se samo `pending` operacija koja je tehnički pala (mreža, server nedostupan, istek vremena) — posle **5 s → 15 s → 1 min → 5 min** (kap; posle toga svakih 5 minuta);
-  - serversko odbijanje (`ServerRejected`: pravilo ili konflikt) se **ne ponavlja** — operacija prelazi u `rejected` sa kodom i podacima razloga i čeka potvrdu korisnika;
-  - staje kad je red prazan, kad su preostale samo odbijene operacije ili kad nema prijavljenog korisnika; nema maksimalnog broja pokušaja (mreža na žurci ume da nestane na duže, a upis je sačuvan u bazi);
+  - istekla ili povučena prijava (401 `session_expired` / `unauthenticated`) nije odluka o operaciji: ostaje `pending` i šalje se kad se **isti korisnik** ponovo prijavi;
+  - ostalo serversko odbijanje (`ServerRejected`: pravilo ili konflikt) se **ne ponavlja** — operacija prelazi u `rejected` sa kodom i podacima razloga i čeka potvrdu korisnika;
+  - staje kad je red prazan, kad su preostale samo odbijene operacije ili kad vlasnik reda više nije prijavljen — to se proverava pre svake operacije, pa odjava ili prijava drugog korisnika zaustavlja slanje i usred prolaza; nema maksimalnog broja pokušaja (mreža na žurci ume da nestane na duže, a upis je sačuvan u bazi);
   - tehnički kvar prekida jedan prolaz (ne čeka se istek za svaku operaciju redom).
+
+**Stanje veze**: otvorena soba i lista soba se tiho osvežavaju na svakih 30 s, pa indikator prati vezu i bez akcije korisnika, a izmene sa drugih uređaja stižu same. Odgovor koji je krenuo pre korisnikove akcije se odbacuje, da ne pregazi njen rezultat.
+
+### Sukob i ista namera
+
+Pravilo je u `packages/domain/lib/src/rules/conflict.dart`, a sprovodi ga server: **prva izmena koja stigne na server važi**. Vreme na uređaju se ne gleda, jer sat telefona nije pouzdan.
+
+| Prvo stigne | Zatim stigne | Ishod druge |
+| --- | --- | --- |
+| moderator ukloni pobednika | host ga označi kao puštenog | sukob: odbijena, `proposal_not_playable` |
+| host ga označi kao puštenog | moderator ga ukloni | sukob: odbijena, `proposal_not_removable` |
+| host ga označi kao puštenog | isti host sa drugog uređaja isto to | ista namera: uspeh, važi prvo vreme puštanja |
+| moderator ukloni predlog | slušalac povuče taj svoj predlog | ista namera: uspeh, ostaje uklonjen |
+
+Odbačeno: *poslednja izmena važi* (puštena pesma bi naknadno postala uklonjena, iako su je svi čuli) i *korisnik bira* (host usred puštanja ne treba da rešava sukobe).
+
+**Na uređaju**: izmena koja čeka slanje ima oznaku „Čeka slanje", a predlog na ekranu ostaje kakav je na serveru. Kad server odbije izmenu, ona se više ne šalje, soba se osvežava, a iznad svih ekrana stoji poruka sa razlogom i dugmetom „U redu" (`apps/mobile/lib/rejected_notices.dart`). Poruka se čita iz trajnog reda, pa je korisnik vidi i na drugom ekranu i posle ponovnog pokretanja; iz reda izlazi tek kad je potvrdi.
 
 **Provera rada bez mreže** (emulator): pokreni sistem kao u KT2 sekciji, uđi u sobu (baza se puni), pa zaustavi server (`docker compose stop server`) i ponovo uđi u sobu — podaci ostaju iz keša, indikator u vrhu sobe pokazuje „Nema veze sa serverom · od HH:mm". Ponovnim ulaskom posle `docker compose start server` podaci se osveže. Isto važi i na telefonu (isključi Wi-Fi/mobilne podatke). **Red operacija**: dok je server zaustavljen, predloži pesmu u Pretrazi — poruka „predlog je sačuvan" i kartica „Čeka slanje" u Glasaj tabu; pokreni server — u roku od najviše 30 s (ili odmah po ulasku u sobu) red se isprazni, kartica nestaje, a predlog je u sobi. Gašenje i ponovno pokretanje aplikacije sa neposlatim redom: predlog se sam pošalje pri prijavi.

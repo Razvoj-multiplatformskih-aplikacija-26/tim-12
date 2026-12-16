@@ -33,7 +33,20 @@ final class DriftOfflineStore implements OfflineStore {
       .map((rows) => [for (final row in rows) _roomFromJson(row.json)]);
 
   @override
-  Future<void> saveRooms(List<Room> rooms) async {
+  Future<CachedRoomList?> readRooms() async {
+    final rows = await _db.select(_db.cachedRooms).get();
+    if (rows.isEmpty) return null;
+    return CachedRoomList(
+      rooms: [for (final row in rows) _roomFromJson(row.json)],
+      refreshedAt: DateTime.fromMillisecondsSinceEpoch(
+        rows.first.refreshedAtMs,
+        isUtc: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> saveRooms(List<Room> rooms, DateTime refreshedAt) async {
     await _db.transaction(() async {
       await _db.delete(_db.cachedRooms).go();
       await _db.batch((batch) {
@@ -42,6 +55,7 @@ final class DriftOfflineStore implements OfflineStore {
             CachedRoomsCompanion.insert(
               id: room.id.value,
               json: jsonEncode(room.toDto().toJson()),
+              refreshedAtMs: refreshedAt.millisecondsSinceEpoch,
             ),
         ]);
       });

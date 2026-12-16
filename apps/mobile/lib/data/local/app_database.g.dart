@@ -27,8 +27,19 @@ class $CachedRoomsTable extends CachedRooms
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _refreshedAtMsMeta = const VerificationMeta(
+    'refreshedAtMs',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, json];
+  late final GeneratedColumn<int> refreshedAtMs = GeneratedColumn<int>(
+    'refreshed_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, json, refreshedAtMs];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -54,6 +65,17 @@ class $CachedRoomsTable extends CachedRooms
     } else if (isInserting) {
       context.missing(_jsonMeta);
     }
+    if (data.containsKey('refreshed_at_ms')) {
+      context.handle(
+        _refreshedAtMsMeta,
+        refreshedAtMs.isAcceptableOrUnknown(
+          data['refreshed_at_ms']!,
+          _refreshedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_refreshedAtMsMeta);
+    }
     return context;
   }
 
@@ -71,6 +93,10 @@ class $CachedRoomsTable extends CachedRooms
         DriftSqlType.string,
         data['${effectivePrefix}json'],
       )!,
+      refreshedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}refreshed_at_ms'],
+      )!,
     );
   }
 
@@ -83,17 +109,29 @@ class $CachedRoomsTable extends CachedRooms
 class CachedRoom extends DataClass implements Insertable<CachedRoom> {
   final String id;
   final String json;
-  const CachedRoom({required this.id, required this.json});
+
+  /// Kad je lista stigla sa servera (isto u svim redovima; UTC ms).
+  final int refreshedAtMs;
+  const CachedRoom({
+    required this.id,
+    required this.json,
+    required this.refreshedAtMs,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['json'] = Variable<String>(json);
+    map['refreshed_at_ms'] = Variable<int>(refreshedAtMs);
     return map;
   }
 
   CachedRoomsCompanion toCompanion(bool nullToAbsent) {
-    return CachedRoomsCompanion(id: Value(id), json: Value(json));
+    return CachedRoomsCompanion(
+      id: Value(id),
+      json: Value(json),
+      refreshedAtMs: Value(refreshedAtMs),
+    );
   }
 
   factory CachedRoom.fromJson(
@@ -104,6 +142,7 @@ class CachedRoom extends DataClass implements Insertable<CachedRoom> {
     return CachedRoom(
       id: serializer.fromJson<String>(json['id']),
       json: serializer.fromJson<String>(json['json']),
+      refreshedAtMs: serializer.fromJson<int>(json['refreshedAtMs']),
     );
   }
   @override
@@ -112,15 +151,23 @@ class CachedRoom extends DataClass implements Insertable<CachedRoom> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'json': serializer.toJson<String>(json),
+      'refreshedAtMs': serializer.toJson<int>(refreshedAtMs),
     };
   }
 
-  CachedRoom copyWith({String? id, String? json}) =>
-      CachedRoom(id: id ?? this.id, json: json ?? this.json);
+  CachedRoom copyWith({String? id, String? json, int? refreshedAtMs}) =>
+      CachedRoom(
+        id: id ?? this.id,
+        json: json ?? this.json,
+        refreshedAtMs: refreshedAtMs ?? this.refreshedAtMs,
+      );
   CachedRoom copyWithCompanion(CachedRoomsCompanion data) {
     return CachedRoom(
       id: data.id.present ? data.id.value : this.id,
       json: data.json.present ? data.json.value : this.json,
+      refreshedAtMs: data.refreshedAtMs.present
+          ? data.refreshedAtMs.value
+          : this.refreshedAtMs,
     );
   }
 
@@ -128,42 +175,52 @@ class CachedRoom extends DataClass implements Insertable<CachedRoom> {
   String toString() {
     return (StringBuffer('CachedRoom(')
           ..write('id: $id, ')
-          ..write('json: $json')
+          ..write('json: $json, ')
+          ..write('refreshedAtMs: $refreshedAtMs')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, json);
+  int get hashCode => Object.hash(id, json, refreshedAtMs);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is CachedRoom && other.id == this.id && other.json == this.json);
+      (other is CachedRoom &&
+          other.id == this.id &&
+          other.json == this.json &&
+          other.refreshedAtMs == this.refreshedAtMs);
 }
 
 class CachedRoomsCompanion extends UpdateCompanion<CachedRoom> {
   final Value<String> id;
   final Value<String> json;
+  final Value<int> refreshedAtMs;
   final Value<int> rowid;
   const CachedRoomsCompanion({
     this.id = const Value.absent(),
     this.json = const Value.absent(),
+    this.refreshedAtMs = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CachedRoomsCompanion.insert({
     required String id,
     required String json,
+    required int refreshedAtMs,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
-       json = Value(json);
+       json = Value(json),
+       refreshedAtMs = Value(refreshedAtMs);
   static Insertable<CachedRoom> custom({
     Expression<String>? id,
     Expression<String>? json,
+    Expression<int>? refreshedAtMs,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (json != null) 'json': json,
+      if (refreshedAtMs != null) 'refreshed_at_ms': refreshedAtMs,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -171,11 +228,13 @@ class CachedRoomsCompanion extends UpdateCompanion<CachedRoom> {
   CachedRoomsCompanion copyWith({
     Value<String>? id,
     Value<String>? json,
+    Value<int>? refreshedAtMs,
     Value<int>? rowid,
   }) {
     return CachedRoomsCompanion(
       id: id ?? this.id,
       json: json ?? this.json,
+      refreshedAtMs: refreshedAtMs ?? this.refreshedAtMs,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -189,6 +248,9 @@ class CachedRoomsCompanion extends UpdateCompanion<CachedRoom> {
     if (json.present) {
       map['json'] = Variable<String>(json.value);
     }
+    if (refreshedAtMs.present) {
+      map['refreshed_at_ms'] = Variable<int>(refreshedAtMs.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -200,6 +262,7 @@ class CachedRoomsCompanion extends UpdateCompanion<CachedRoom> {
     return (StringBuffer('CachedRoomsCompanion(')
           ..write('id: $id, ')
           ..write('json: $json, ')
+          ..write('refreshedAtMs: $refreshedAtMs, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -783,7 +846,7 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
   final String userId;
   final String roomId;
 
-  /// `OutboxKind.name` (`proposeSong` / `withdrawProposal`).
+  /// `OutboxKind.name`.
   final String kind;
 
   /// Telo zahteva kako se salje — doslovno, da ponovno slanje bude isti
@@ -1195,12 +1258,14 @@ typedef $$CachedRoomsTableCreateCompanionBuilder =
     CachedRoomsCompanion Function({
       required String id,
       required String json,
+      required int refreshedAtMs,
       Value<int> rowid,
     });
 typedef $$CachedRoomsTableUpdateCompanionBuilder =
     CachedRoomsCompanion Function({
       Value<String> id,
       Value<String> json,
+      Value<int> refreshedAtMs,
       Value<int> rowid,
     });
 
@@ -1220,6 +1285,11 @@ class $$CachedRoomsTableFilterComposer
 
   ColumnFilters<String> get json => $composableBuilder(
     column: $table.json,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get refreshedAtMs => $composableBuilder(
+    column: $table.refreshedAtMs,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1242,6 +1312,11 @@ class $$CachedRoomsTableOrderingComposer
     column: $table.json,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get refreshedAtMs => $composableBuilder(
+    column: $table.refreshedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CachedRoomsTableAnnotationComposer
@@ -1258,6 +1333,11 @@ class $$CachedRoomsTableAnnotationComposer
 
   GeneratedColumn<String> get json =>
       $composableBuilder(column: $table.json, builder: (column) => column);
+
+  GeneratedColumn<int> get refreshedAtMs => $composableBuilder(
+    column: $table.refreshedAtMs,
+    builder: (column) => column,
+  );
 }
 
 class $$CachedRoomsTableTableManager
@@ -1293,15 +1373,26 @@ class $$CachedRoomsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> json = const Value.absent(),
+                Value<int> refreshedAtMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => CachedRoomsCompanion(id: id, json: json, rowid: rowid),
+              }) => CachedRoomsCompanion(
+                id: id,
+                json: json,
+                refreshedAtMs: refreshedAtMs,
+                rowid: rowid,
+              ),
           createCompanionCallback:
               ({
                 required String id,
                 required String json,
+                required int refreshedAtMs,
                 Value<int> rowid = const Value.absent(),
-              }) =>
-                  CachedRoomsCompanion.insert(id: id, json: json, rowid: rowid),
+              }) => CachedRoomsCompanion.insert(
+                id: id,
+                json: json,
+                refreshedAtMs: refreshedAtMs,
+                rowid: rowid,
+              ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (

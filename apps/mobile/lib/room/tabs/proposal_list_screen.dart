@@ -42,7 +42,7 @@ class ProposalListScreen extends StatelessWidget {
         ProposalsInitial() || ProposalsLoading() => const Center(
           child: CircularProgressIndicator(),
         ),
-        ProposalsError() => const RoomErrorView(),
+        ProposalsError(:final reason) => RoomErrorView(reason: reason),
         ProposalsEmpty(:final snapshot, :final outbox) => ListView(
           padding: const EdgeInsets.only(bottom: 88),
           children: [

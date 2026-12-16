@@ -18,6 +18,10 @@ final class FakeOfflineStore implements OfflineStore {
         _outbox = List.of(outbox);
 
   List<Room> _rooms;
+  DateTime _roomsRefreshedAt = defaultRoomsRefreshedAt;
+
+  /// Vreme liste soba zadate kroz konstruktor.
+  static final defaultRoomsRefreshedAt = DateTime.utc(2026, 12, 12, 19);
   final Map<RoomId, CachedRoomSnapshot> _snapshots;
   List<PendingOperation> _outbox;
 
@@ -41,10 +45,16 @@ final class FakeOfflineStore implements OfflineStore {
   Stream<List<Room>> watchRooms() => _withCurrent(_rooms, _roomsCtrl.stream);
 
   @override
-  Future<void> saveRooms(List<Room> rooms) async {
+  Future<void> saveRooms(List<Room> rooms, DateTime refreshedAt) async {
     _rooms = rooms;
+    _roomsRefreshedAt = refreshedAt;
     _roomsCtrl.add(rooms);
   }
+
+  @override
+  Future<CachedRoomList?> readRooms() async => _rooms.isEmpty
+      ? null
+      : CachedRoomList(rooms: _rooms, refreshedAt: _roomsRefreshedAt);
 
   // --- kes snimka sobe ------------------------------------------------------
 

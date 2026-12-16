@@ -47,11 +47,12 @@ final class Unauthenticated extends AuthState {
 }
 
 /// Prijava nije uspela. Bez teksta — poruku bira aplikacija (`serverMessage`
-/// iz koda, ukljucujuci i `BackofficeNotAllowed` recima).
+/// iz koda, ukljucujuci i `BackofficeNotAllowed` recima). [reason] je `null`
+/// kad server nije ni odgovorio (nema veze).
 final class AuthFailure extends AuthState {
-  const AuthFailure(this.reason);
+  const AuthFailure([this.reason]);
 
-  final ApiError reason;
+  final ApiError? reason;
 
   @override
   List<Object?> get props => [reason];

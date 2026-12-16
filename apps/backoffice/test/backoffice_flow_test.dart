@@ -46,11 +46,25 @@ void main() {
       ..failNext = true;
     await _pumpApp(tester, repo);
     await tester.pumpAndSettle();
-    expect(find.text('Učitavanje nije uspelo.'), findsOneWidget);
+    expect(find.textContaining('Nema veze sa serverom'), findsOneWidget);
 
     await tester.tap(find.text('Pokušaj ponovo'));
     await tester.pumpAndSettle();
     expect(find.text('Petak u Studentskom'), findsOneWidget);
+  });
+
+  testWidgets('prekid u sobi: "Pokusaj ponovo" vraca sobu', (tester) async {
+    final repo = FakeModerationRepository(delay: Duration.zero);
+    await _pumpApp(tester, repo);
+    await tester.pumpAndSettle();
+    repo.failNext = true;
+    await tester.tap(find.text('Petak u Studentskom'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nema veze sa serverom'), findsOneWidget);
+
+    await tester.tap(find.text('Pokušaj ponovo'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DataTable), findsOneWidget);
   });
 
   testWidgets('Delete trazi potvrdu; potvrda uklanja predlog', (tester) async {

@@ -33,6 +33,7 @@ void main() {
       UserAction.vote: {Role.listener, Role.host},
       UserAction.withdrawProposal: {Role.listener, Role.host},
       UserAction.createRoom: {Role.host},
+      UserAction.markPlayed: {Role.host},
       UserAction.removeProposal: {Role.moderator},
       UserAction.closeRoom: {Role.moderator},
       UserAction.blockUser: {Role.moderator},

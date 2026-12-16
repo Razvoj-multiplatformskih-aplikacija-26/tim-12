@@ -3,9 +3,9 @@
 // Nema svoj izvor podataka: cita predlog iz istog Bloc-a kao lista (deli ga
 // ShellRoute sobe), pa glas dat ovde lista odmah vidi. Kao i lista, ekran
 // samo crta stanje i salje dogadjaje; prekrsaj pravila prikazuje ruter.
-// Svoj predlog koji ceka ishod moze da se povuce (KT2: akcija samo nad
-// svojim zapisom); kad je to dozvoljeno odlucuje Bloc istim pravilom
-// domena kojim proverava i samu akciju.
+// Izmene (slusalac povlaci svoj predlog, host oznacava pobednika kao
+// pustenog, moderator uklanja) rade i bez mreze; kad su dozvoljene odlucuje
+// Bloc istim pravilom domena kojim proverava i samu akciju.
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -15,10 +15,18 @@ import 'package:radioroom_ui/radioroom_ui.dart';
 
 import '../../paths.dart';
 import '../../shared/sync_failure_text.dart';
+import '../shared/change_confirmation.dart';
+import '../shared/operation_labels.dart';
 import '../shared/proposal_labels.dart';
 import '../shared/room_error_view.dart';
 import '../shared/vote_confirmation.dart';
-import '../shared/withdraw_confirmation.dart';
+
+/// Izmene stanja predloga koje detalj nudi.
+const _changes = {
+  OutboxKind.markPlayed,
+  OutboxKind.withdrawProposal,
+  OutboxKind.removeProposal,
+};
 
 class ProposalDetailScreen extends StatelessWidget {
   const ProposalDetailScreen({
@@ -64,7 +72,7 @@ class ProposalDetailScreen extends StatelessWidget {
       builder: (context, state) => switch (state) {
         ProposalsInitial() ||
         ProposalsLoading() => const Center(child: CircularProgressIndicator()),
-        ProposalsError() => const RoomErrorView(),
+        ProposalsError(:final reason) => RoomErrorView(reason: reason),
         ProposalsEmpty(:final snapshot) => _NotFound(roomId: snapshot.room.id),
         ProposalsLoaded(:final snapshot, :final tally, :final outbox) => switch (snapshot
             .proposals
@@ -75,16 +83,27 @@ class ProposalDetailScreen extends StatelessWidget {
             proposal: proposal,
             votes: tally[proposal.id] ?? 0,
             isOwn: proposal.proposedBy == currentUser,
-            canWithdraw: context.read<ProposalListBloc>().canWithdraw(proposal),
-            // Povlacenje bez mreze je u redu i ceka slanje: dugme se sklanja
-            // da se ista operacija ne bi poslala dvaput.
-            withdrawPending: outbox.any(
-              (op) =>
-                  op.roomId == snapshot.room.id &&
-                  op.status == OutboxStatus.pending &&
-                  op.kind == OutboxKind.withdrawProposal &&
-                  proposalIdFromWithdrawPayload(op.payloadJson) == proposalId,
-            ),
+            allowed: {
+              for (final kind in _changes)
+                if (context.read<ProposalListBloc>().canChange(
+                  kind,
+                  snapshot.room,
+                  proposal,
+                ))
+                  kind,
+            },
+            // Izmena bez mreze ceka slanje: dugmad se sklanjaju, da se uz nju
+            // ne posalje jos jedna.
+            pending: outbox
+                .where(
+                  (op) =>
+                      op.roomId == snapshot.room.id &&
+                      op.status == OutboxStatus.pending &&
+                      _changes.contains(op.kind) &&
+                      proposalIdFromPayload(op.payloadJson) == proposalId,
+                )
+                .firstOrNull
+                ?.kind,
             proposer: proposerLabel(proposal, currentUser),
           ),
         },
@@ -98,16 +117,20 @@ class _Details extends StatelessWidget {
     required this.proposal,
     required this.votes,
     required this.isOwn,
-    required this.canWithdraw,
-    required this.withdrawPending,
+    required this.allowed,
+    required this.pending,
     required this.proposer,
   });
 
   final Proposal proposal;
   final int votes;
   final bool isOwn;
-  final bool canWithdraw;
-  final bool withdrawPending;
+
+  /// Izmene koje korisnik sme nad ovim predlogom (pravilo iz domena).
+  final Set<OutboxKind> allowed;
+
+  /// Izmena koja ceka slanje, ili `null`.
+  final OutboxKind? pending;
   final String proposer;
 
   @override
@@ -154,10 +177,10 @@ class _Details extends StatelessWidget {
         ),
         if (link != null)
           _InfoRow(icon: Icons.link, label: 'Link', value: link),
-        if (withdrawPending)
-          const _InfoRow(
+        if (pending case final kind?)
+          _InfoRow(
             icon: Icons.hourglass_top,
-            label: 'Povlačenje',
+            label: operationLabel(kind),
             value: 'Čeka slanje',
           ),
         // Dugme samo za predloge u glasanju (prikaz); vazenje glasa i dalje
@@ -170,13 +193,31 @@ class _Details extends StatelessWidget {
             label: const Text('Glasaj'),
           ),
         ],
-        if (canWithdraw && !withdrawPending) ...[
-          const SizedBox(height: Spacing.m),
-          OutlinedButton.icon(
-            onPressed: () => confirmWithdraw(context, proposal),
-            icon: const Icon(Icons.undo),
-            label: const Text('Povuci predlog'),
-          ),
+        if (pending == null) ...[
+          if (allowed.contains(OutboxKind.markPlayed)) ...[
+            const SizedBox(height: Spacing.xl),
+            FilledButton.icon(
+              onPressed: () => confirmMarkPlayed(context, proposal),
+              icon: const Icon(Icons.play_circle_outline),
+              label: const Text('Označi kao puštenu'),
+            ),
+          ],
+          if (allowed.contains(OutboxKind.withdrawProposal)) ...[
+            const SizedBox(height: Spacing.m),
+            OutlinedButton.icon(
+              onPressed: () => confirmWithdraw(context, proposal),
+              icon: const Icon(Icons.undo),
+              label: const Text('Povuci predlog'),
+            ),
+          ],
+          if (allowed.contains(OutboxKind.removeProposal)) ...[
+            const SizedBox(height: Spacing.m),
+            OutlinedButton.icon(
+              onPressed: () => confirmRemove(context, proposal),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Ukloni predlog'),
+            ),
+          ],
         ],
       ],
     );

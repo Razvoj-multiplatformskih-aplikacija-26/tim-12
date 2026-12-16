@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 
+import '../shared/load_error_view.dart';
+
 class RoomsScreen extends StatelessWidget {
   const RoomsScreen({super.key, this.onSimulateError});
 
@@ -46,7 +48,8 @@ class RoomsScreen extends StatelessWidget {
           ModerationInitial() || ModerationLoading() => const Center(
               child: CircularProgressIndicator(),
             ),
-          ModerationError() => _ErrorView(
+          ModerationError(:final reason) => LoadErrorView(
+              reason: reason,
               onRetry: () =>
                   context.read<ModerationBloc>().add(const ModerationStarted()),
             ),
@@ -57,27 +60,6 @@ class RoomsScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Učitavanje nije uspelo.'),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: onRetry,
-              child: const Text('Pokušaj ponovo'),
-            ),
-          ],
-        ),
-      );
 }
 
 class _RoomsList extends StatefulWidget {

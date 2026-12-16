@@ -8,7 +8,9 @@
 // klijent prikazuje istim putem (`ruleMessage`).
 import '../models/proposal.dart';
 import '../models/role.dart';
+import '../models/room.dart';
 import '../models/user.dart';
+import '../states/proposal_status.dart';
 import 'proposal_rules.dart';
 
 /// Akcije koje menjaju podatke. Pregled (citanje) nije ovde: citanje je
@@ -20,6 +22,9 @@ enum UserAction {
   /// Slusalac povlaci SVOJ predlog (vidi [checkCanWithdraw]).
   withdrawProposal,
   createRoom,
+
+  /// Host oznacava pobednika kao pustenog (vidi [checkCanMarkPlayed]).
+  markPlayed,
   removeProposal,
   closeRoom,
   blockUser,
@@ -33,7 +38,7 @@ Set<Role> allowedRoles(UserAction action) => switch (action) {
       UserAction.vote ||
       UserAction.withdrawProposal =>
         const {Role.listener, Role.host},
-      UserAction.createRoom => const {Role.host},
+      UserAction.createRoom || UserAction.markPlayed => const {Role.host},
       UserAction.removeProposal ||
       UserAction.closeRoom ||
       UserAction.blockUser =>
@@ -80,6 +85,26 @@ RuleOutcome checkCanWithdraw({
   }
   if (!proposal.isActive) {
     return RuleInvalid(ProposalNotWithdrawable(proposalId: proposal.id));
+  }
+  return const RuleValid();
+}
+
+/// Oznacavanje pesme kao pustene: uloga sme, soba je njegova i predlog je
+/// pobednik. Vec pustena pesma je ista namera, ne sukob (`isSameIntent`).
+RuleOutcome checkCanMarkPlayed({
+  required User user,
+  required Room room,
+  required Proposal proposal,
+}) {
+  final allowed = checkAllowed(user: user, action: UserAction.markPlayed);
+  if (!allowed.isValid) return allowed;
+  if (room.hostId != user.id) {
+    return RuleInvalid(NotRoomHost(roomId: room.id));
+  }
+  if (proposal.status is! Winner) {
+    return RuleInvalid(
+      ProposalNotPlayable(proposalId: proposal.id, status: proposal.status),
+    );
   }
   return const RuleValid();
 }

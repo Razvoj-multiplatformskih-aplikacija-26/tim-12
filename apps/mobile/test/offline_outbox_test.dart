@@ -76,6 +76,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);
@@ -152,6 +153,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);
@@ -191,6 +193,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);
@@ -220,7 +223,7 @@ void main() {
     expect(outbox.single.kind, OutboxKind.withdrawProposal);
     expect(outbox.single.status, OutboxStatus.pending);
     expect(
-      proposalIdFromWithdrawPayload(outbox.single.payloadJson),
+      proposalIdFromPayload(outbox.single.payloadJson),
       const ProposalId('p5'),
     );
     // Dugme je sklonjeno (ista operacija se ne salje dvaput), a red pise.
@@ -249,6 +252,7 @@ void main() {
     final syncer = OutboxSyncer(
       repository: repository,
       store: store,
+      currentUser: () => _user,
       clock: () => _now,
     );
     addTearDown(syncer.dispose);

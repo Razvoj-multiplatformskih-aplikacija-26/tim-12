@@ -87,14 +87,23 @@ void main() {
     });
 
     test('saveRooms upise listu, ponovni upis zamenjuje', () async {
-      await store.saveRooms([_room('r1', 'A'), _room('r2', 'B')]);
+      await store.saveRooms([_room('r1', 'A'), _room('r2', 'B')], _now);
       expect(await store.watchRooms().first, [
         _room('r1', 'A'),
         _room('r2', 'B'),
       ]);
 
-      await store.saveRooms([_room('r2', 'B2')]);
+      await store.saveRooms([_room('r2', 'B2')], _now);
       expect(await store.watchRooms().first, [_room('r2', 'B2')]);
+    });
+
+    test('readRooms daje listu i vreme osvezavanja', () async {
+      expect(await store.readRooms(), isNull);
+      await store.saveRooms([_room('r1', 'A')], _now);
+      expect(
+        await store.readRooms(),
+        CachedRoomList(rooms: [_room('r1', 'A')], refreshedAt: _now),
+      );
     });
 
     test('saveRoomSnapshot -> readRoom daje isti snimak i vreme', () async {
@@ -188,9 +197,52 @@ void main() {
     });
   });
 
+  test('nadogradnja sa v1: neposlate operacije prezive', () async {
+    // Sema v1 kako ju je pravila prva verzija: lista soba bez vremena.
+    final old = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) => raw
+          ..execute(
+            'CREATE TABLE cached_rooms (id TEXT NOT NULL, json TEXT NOT NULL, '
+            'PRIMARY KEY (id))',
+          )
+          ..execute("INSERT INTO cached_rooms VALUES ('r1', '{}')")
+          ..execute(
+            'CREATE TABLE cached_snapshots (room_id TEXT NOT NULL, '
+            'json TEXT NOT NULL, refreshed_at_ms INTEGER NOT NULL, '
+            'PRIMARY KEY (room_id))',
+          )
+          ..execute(
+            'CREATE TABLE outbox (idempotency_key TEXT NOT NULL, '
+            'user_id TEXT NOT NULL, room_id TEXT NOT NULL, '
+            'kind TEXT NOT NULL, payload_json TEXT NOT NULL, '
+            'created_at_ms INTEGER NOT NULL, '
+            "status TEXT NOT NULL DEFAULT 'pending', "
+            'attempts INTEGER NOT NULL DEFAULT 0, '
+            'last_attempt_at_ms INTEGER, rejection_code TEXT, '
+            'rejection_data_json TEXT, PRIMARY KEY (idempotency_key))',
+          )
+          ..execute(
+            'INSERT INTO outbox (idempotency_key, user_id, room_id, kind, '
+            "payload_json, created_at_ms) VALUES ('k1', 'u1', 'r1', "
+            "'proposeSong', '{}', 0)",
+          )
+          ..execute('PRAGMA user_version = 1'),
+      ),
+    );
+    addTearDown(old.close);
+    final upgraded = DriftOfflineStore(old);
+
+    expect(await upgraded.readRooms(), isNull);
+    final outbox = await upgraded.outboxForUser(const UserId('u1'));
+    expect(outbox.single.idempotencyKey, 'k1');
+    await upgraded.saveRooms([_room('r1', 'A')], _now);
+    expect((await upgraded.readRooms())?.refreshedAt, _now);
+  });
+
   group('odjava', () {
     test('clearSessionData brise kes, red ostavlja netaknut', () async {
-      await store.saveRooms([_room('r1', 'A')]);
+      await store.saveRooms([_room('r1', 'A')], _now);
       await store.saveRoomSnapshot(_snapshot(), _now);
       await store.enqueue(_op('k1', const UserId('u1')));
       await store.markRejected(

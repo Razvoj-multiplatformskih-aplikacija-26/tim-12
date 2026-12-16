@@ -58,6 +58,17 @@ ApiError apiErrorFromRule(ProposalRuleError error) => switch (error) {
     code: ErrorCodes.proposalNotWithdrawable,
     data: {'proposalId': proposalId.value},
   ),
+  NotRoomHost(:final roomId) => ApiError(
+    code: ErrorCodes.notRoomHost,
+    data: {'roomId': roomId.value},
+  ),
+  ProposalNotPlayable(:final proposalId, :final status) => ApiError(
+    code: ErrorCodes.proposalNotPlayable,
+    data: {
+      'proposalId': proposalId.value,
+      'status': proposalStatusToCode(status),
+    },
+  ),
   RoomNotOpen(:final status) => ApiError(
     code: ErrorCodes.roomNotOpen,
     data: {'status': roomStatusToCode(status)},
@@ -134,6 +145,18 @@ ProposalRuleError? ruleErrorFromApi(ApiError error) {
       return proposalId == null
           ? null
           : ProposalNotWithdrawable(proposalId: ProposalId(proposalId));
+    case ErrorCodes.notRoomHost:
+      final roomId = _id(data, 'roomId');
+      return roomId == null ? null : NotRoomHost(roomId: RoomId(roomId));
+    case ErrorCodes.proposalNotPlayable:
+      final proposalId = _id(data, 'proposalId');
+      final code = _id(data, 'status');
+      final status = code == null ? null : proposalStatusFromCode(code);
+      if (proposalId == null || status == null) return null;
+      return ProposalNotPlayable(
+        proposalId: ProposalId(proposalId),
+        status: status,
+      );
     case ErrorCodes.roomNotOpen:
       final status = roomStatusFromCode(data['status']);
       return status == null ? null : RoomNotOpen(status: status);

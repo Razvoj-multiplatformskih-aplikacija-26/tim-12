@@ -90,15 +90,18 @@ Sve rute traže prijavu. Predlagač i glasač su uvek korisnik iz prijave — `p
 | `POST /rooms` | host; telo `{"name"}` → `201` soba (`hostId` je korisnik iz prijave), odmah sa prvom rundom |
 | `POST /rooms/:id/proposals/:pid/withdraw` | slušalac povlači **svoj** predlog dok čeka ishod (`proposed` ili `in_voting`) → `200` predlog u stanju `removed` |
 | `POST /rooms/:id/proposals/:pid/remove` | samo moderator; bilo čiji nezavršen predlog (`proposed`, `in_voting`, `winner`) → `200` predlog u stanju `removed` |
+| `POST /rooms/:id/proposals/:pid/played` | samo host te sobe; pobednik (`winner`) → `200` predlog u stanju `played`, sa `playedAt` po satu servera |
 | `POST /rooms/:id/close` | samo moderator; otvorena ili pauzirana soba → `200` soba u stanju `closed` |
 
-**Ko šta vidi i menja.** Svaki prijavljeni korisnik (svaka uloga) vidi isti snimak sobe, i glasove sa `voterId` (neproziran ID, bez imena), jer klijent nad istim podacima pokreće ista domenska pravila. Bez prijave nema sadržaja. Tuđ zapis menja samo moderator: uklanja bilo čiji predlog dok nije završen (ne pušten, odbijen ili već uklonjen) i zatvara sobu; slušalac i host menjaju samo svoj predlog (povlačenje dok čeka ishod). Ko sme koju akciju je na jednom mestu u domenu (`permissions.dart`), a akcije su posebne rute (`…/remove`, `…/close`), ne `PATCH {status}` — pravilo je prelaz, klijent ne bira ciljno stanje.
+**Ko šta vidi i menja.** Svaki prijavljeni korisnik (svaka uloga) vidi isti snimak sobe, i glasove sa `voterId` (neproziran ID, bez imena), jer klijent nad istim podacima pokreće ista domenska pravila. Bez prijave nema sadržaja. Tuđ zapis menja samo moderator: uklanja bilo čiji predlog dok nije završen (ne pušten, odbijen ili već uklonjen) i zatvara sobu; slušalac i host povlače samo svoj predlog dok čeka ishod, a host u svojoj sobi još označava pobednika kao puštenog. Ko sme koju akciju je na jednom mestu u domenu (`permissions.dart`), a akcije su posebne rute (`…/remove`, `…/close`), ne `PATCH {status}` — pravilo je prelaz, klijent ne bira ciljno stanje.
 
 Predlog: `{"id", "roomId", "song", "proposedBy", "proposedAt", "status"}`, a pušten i `"playedAt"`. Na mreži su vremena ISO 8601 u UTC, a stanja tekstualni kodovi kao u bazi: predlog `proposed`, `in_voting`, `winner`, `played`, `rejected`, `removed`; soba `open`, `paused`, `closed`.
 
 **Runda.** Pobednika bira server. Kad runda istekne, prvi sledeći pristup sobi (i čitanje) je zatvara, u istoj transakciji u kojoj se piše: predlog sa najviše glasova postaje `winner` (nerešeno: ranije predložen), ostali u glasanju `rejected`, a gubitnici sa bar jednim glasom vraćaju se kao novi predlozi. Otvara se nova runda od `ROUND_MINUTES` minuta (u `.env`, podrazumevano 10) i svi predlozi koji čekaju ulaze u glasanje. Runda bez ijednog glasa nikoga ne odbija. Pauzirana i zatvorena soba ne zatvaraju rundu.
 
 **Istovremeni pozivi.** Svaki pristup sobi zaključa red sobe (`SELECT … FOR UPDATE`) do kraja transakcije, pa se upisi u jednu sobu i zatvaranje runde izvršavaju jedan za drugim: od deset istovremenih predloga preko limita prolazi tačno onoliko koliko pravilo dozvoljava, a runda se zatvara jednom. Pravilo „jedan glas po rundi“ dodatno čuva baza (`UNIQUE(round_id, voter_id)`).
+
+**Sukob i ista namera (KT3).** Prva izmena koja stigne na server važi (pravilo i obrazloženje: `packages/domain/lib/src/rules/conflict.dart`). Host označi pobednika kao puštenog, a moderator ga ukloni: kasniji dobija `422` sa razlogom. Izmena koja vodi u stanje u kome predlog već jeste (dva uređaja hosta; povlačenje već uklonjenog svog predloga) je ista namera: `200` sa zatečenim zapisom, bez novog upisa. Prava se proveravaju pre toga.
 
 Greške pravila (kôd i podaci iz domenske greške; prevod je u `packages/mapping` (`apiErrorFromRule`), isti koji klijent koristi za poruku, a HTTP status daje `ErrorCodes.httpStatus` iz ugovora):
 
@@ -108,6 +111,7 @@ Greške pravila (kôd i podaci iz domenske greške; prevod je u `packages/mappin
 | 403 | `action_not_allowed` | `action`, `role` | uloga ne sme akciju (npr. moderator ne predlaže i ne glasa) |
 | 403 | `user_blocked` | | nalog je blokiran |
 | 403 | `not_own_proposal` | `proposalId` | slušalac povlači tuđ predlog |
+| 403 | `not_room_host` | `roomId` | host označava puštenu pesmu u tuđoj sobi |
 | 404 | `room_not_found` | | soba ne postoji |
 | 404 | `proposal_not_found` | | predlog ne postoji u toj sobi |
 | 409 | `already_voted_in_round` | `roundId` | slušalac je u ovoj rundi već glasao |
@@ -116,7 +120,8 @@ Greške pravila (kôd i podaci iz domenske greške; prevod je u `packages/mappin
 | 422 | `invalid_vote_target` | `proposalId` | predlog nije u glasanju (ili nije u ovoj sobi) |
 | 422 | `room_not_open` | `status` | soba je pauzirana ili zatvorena |
 | 422 | `round_closed` | `roundId` | glas za rundu koja je u međuvremenu zatvorena — klijent ponovo učitava sobu i vidi pobednika |
-| 422 | `proposal_not_removable` | `proposalId` | predlog je već završen (pušten, odbijen, uklonjen) |
+| 422 | `proposal_not_removable` | `proposalId` | predlog je već završen (pušten ili odbijen) |
+| 422 | `proposal_not_playable` | `proposalId`, `status` | predlog nije pobednik (npr. moderator ga je u međuvremenu uklonio) |
 | 422 | `proposal_not_withdrawable` | `proposalId` | predlog više ne čeka ishod (npr. pobednik) |
 | 422 | `room_not_closable` | | soba je već zatvorena |
 | 422 | `room_name_empty` | | naziv sobe je prazan |

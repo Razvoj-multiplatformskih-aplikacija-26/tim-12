@@ -99,6 +99,30 @@ void main() {
     );
   });
 
+  test('pustanje: uklonjena pesma ima svoj razlog', () {
+    const id = ProposalId('p7');
+    expect(
+      ruleMessage(
+        const ProposalNotPlayable(proposalId: id, status: Removed()),
+      ),
+      'Pesma je u međuvremenu uklonjena, pa ne može da se označi kao puštena.',
+    );
+    expect(
+      ruleMessage(
+        const ProposalNotPlayable(proposalId: id, status: InVoting()),
+      ),
+      'Kao puštena može da se označi samo pobednička pesma.',
+    );
+  });
+
+  test('nema veze i odbijanje servera imaju razlicitu poruku', () {
+    expect(failureMessage(null), startsWith('Nema veze sa serverom.'));
+    expect(
+      failureMessage(const ApiError(code: ErrorCodes.invalidCredentials)),
+      'Neispravno korisničko ime ili lozinka. Probaj ponovo.',
+    );
+  });
+
   test('soba koja nije otvorena: poruka po stanju', () {
     expect(
       ruleMessage(const RoomNotOpen(status: RoomClosed())),

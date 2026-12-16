@@ -44,9 +44,22 @@ abstract interface class ProposalRepository {
 
   /// Uklanja predlog (prelaz u `Removed`) i vraca ga. Pravilo uklanjanja
   /// proverava Bloc domenom pre poziva — port samo izvrsava.
+  ///
+  /// [idempotencyKey] (KT3) isto kao kod [propose].
   Future<Proposal> removeProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
+  });
+
+  /// Host oznacava pobednika kao pustenog (prelaz u `Played`) i vraca ga.
+  /// Vreme pustanja dodeljuje implementacija (server, po svom satu).
+  ///
+  /// [idempotencyKey] (KT3) isto kao kod [propose].
+  Future<Proposal> markPlayed({
+    required RoomId roomId,
+    required ProposalId proposalId,
+    String? idempotencyKey,
   });
 
   /// Slusalac povlaci SVOJ predlog (prelaz u `Removed`) i vraca ga. Da je

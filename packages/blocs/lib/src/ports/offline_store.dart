@@ -19,8 +19,10 @@ import 'room_snapshot.dart';
 
 /// Vrsta operacije upisa koja moze da ceka u redu bez mreze.
 ///
-/// U KT3 su to predlaganje pesme i povlacenje sopstvenog predloga —
-/// operacije koje smeju da kasne. Glasanje namerno nije u redu: rok runde
+/// U KT3 su to predlaganje pesme i izmene stanja predloga (povlacenje
+/// svog, uklanjanje, oznacavanje kao pustene) — operacije koje smeju da
+/// kasne. Izmene mogu da se sukobe sa tudjim; pravilo je u domenu
+/// (`conflict.dart`). Glasanje namerno nije u redu: rok runde
 /// odredjuje server i kasni glas se odbacuje, pa glasanje bez mreze nema
 /// smisla nuditi.
 enum OutboxKind {
@@ -29,6 +31,12 @@ enum OutboxKind {
 
   /// `POST /rooms/:id/proposals/:pid/withdraw` — telo je `{"proposalId": ...}`.
   withdrawProposal,
+
+  /// `POST /rooms/:id/proposals/:pid/remove` (moderator) — isto telo.
+  removeProposal,
+
+  /// `POST /rooms/:id/proposals/:pid/played` (host sobe) — isto telo.
+  markPlayed,
 }
 
 /// Da li operaciju red jos salje ili ju je server odbio.
@@ -139,6 +147,17 @@ final class CachedRoomSnapshot extends Equatable {
   List<Object?> get props => [snapshot, refreshedAt];
 }
 
+/// Lista soba iz lokalne baze, sa vremenom kad je stigla sa servera.
+final class CachedRoomList extends Equatable {
+  const CachedRoomList({required this.rooms, required this.refreshedAt});
+
+  final List<Room> rooms;
+  final DateTime refreshedAt;
+
+  @override
+  List<Object?> get props => [rooms, refreshedAt];
+}
+
 /// Lokalno skladiste izabranog klijenta: kes poslednjih odgovora servera
 /// i trajni red operacija bez mreze. Jedine metode su upis/citanje —
 /// pravila (koja operacija sme u red, kada se ponavlja) zive u blocs
@@ -149,7 +168,12 @@ abstract interface class OfflineStore {
 
   /// Zamenjuje kes liste jednom listom sa servera (server je izvor
   /// istine — soba koje vise nema na serveru nestaje i odavde).
-  Future<void> saveRooms(List<Room> rooms);
+  /// Pamti i trenutak osvezavanja.
+  Future<void> saveRooms(List<Room> rooms, DateTime refreshedAt);
+
+  /// Jednokratno citanje liste sa vremenom osvezavanja, ili `null` kad
+  /// lista nije u kesu.
+  Future<CachedRoomList?> readRooms();
 
   /// Snimak jedne sobe iz kesa ili `null` kad nije sveza; tok za ekran.
   Stream<RoomSnapshot?> watchRoom(RoomId roomId);

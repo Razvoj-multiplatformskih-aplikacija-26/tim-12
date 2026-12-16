@@ -166,7 +166,7 @@ void main() {
       ),
       expect: () => [
         const AuthLoading(),
-        const AuthFailure(ApiError(code: ErrorCodes.unknown)),
+        const AuthFailure(),
       ],
     );
   });
@@ -257,7 +257,7 @@ void main() {
       act: (bloc) => bloc.add(const SessionRestored()),
       expect: () => [
         const AuthLoading(),
-        const AuthFailure(ApiError(code: ErrorCodes.unknown)),
+        const AuthFailure(),
       ],
     );
   });

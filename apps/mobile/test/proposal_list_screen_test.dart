@@ -54,10 +54,18 @@ final class _TestRepository implements ProposalRepository {
   Future<Proposal> removeProposal({
     required RoomId roomId,
     required ProposalId proposalId,
+    String? idempotencyKey,
   }) => throw UnimplementedError();
 
   @override
   Future<Proposal> withdrawProposal({
+    required RoomId roomId,
+    required ProposalId proposalId,
+    String? idempotencyKey,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Proposal> markPlayed({
     required RoomId roomId,
     required ProposalId proposalId,
     String? idempotencyKey,

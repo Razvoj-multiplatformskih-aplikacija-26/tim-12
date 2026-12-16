@@ -140,6 +140,22 @@ final class ProposalNotWithdrawable extends ProposalRuleError {
   final ProposalId proposalId;
 }
 
+/// Pesmu pusta samo host te sobe, ne bilo koji host.
+final class NotRoomHost extends ProposalRuleError {
+  const NotRoomHost({required this.roomId});
+
+  final RoomId roomId;
+}
+
+/// Kao pustena se oznacava samo pobednik. Nosi stanje predloga, da host
+/// sazna zasto (npr. moderator je pesmu u medjuvremenu uklonio).
+final class ProposalNotPlayable extends ProposalRuleError {
+  const ProposalNotPlayable({required this.proposalId, required this.status});
+
+  final ProposalId proposalId;
+  final ProposalStatus status;
+}
+
 /// Soba nije otvorena (pauzirana ili zatvorena): u njoj se ne predlaze i
 /// ne glasa. Nosi stanje sobe, da poruka kaze zasto.
 final class RoomNotOpen extends ProposalRuleError {

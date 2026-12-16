@@ -86,25 +86,35 @@ final class HttpProposalRepository implements ProposalRepository {
   Future<Proposal> removeProposal({
     required RoomId roomId,
     required ProposalId proposalId,
-  }) async {
-    final json = await _api.postJson(
-      '/rooms/${roomId.value}/proposals/${proposalId.value}/remove',
-    );
-    return ProposalDto.fromJson(json).toDomain();
-  }
+    String? idempotencyKey,
+  }) => _change('remove', roomId, proposalId, idempotencyKey);
 
-  /// Telo uvek nosi `proposalId` (KT3): server ga identifikuje iz putanje,
-  /// ali telo mora biti isto za isti kljuc idempotencije — hash zahteva na
-  /// serveru racuna se nad putanjom i telom, pa telo ne zavisi od toga
-  /// kako je poziv stigao (online ili iz reda).
   @override
   Future<Proposal> withdrawProposal({
     required RoomId roomId,
     required ProposalId proposalId,
     String? idempotencyKey,
-  }) async {
+  }) => _change('withdraw', roomId, proposalId, idempotencyKey);
+
+  @override
+  Future<Proposal> markPlayed({
+    required RoomId roomId,
+    required ProposalId proposalId,
+    String? idempotencyKey,
+  }) => _change('played', roomId, proposalId, idempotencyKey);
+
+  /// Telo uvek nosi `proposalId` (KT3): server ga identifikuje iz putanje,
+  /// ali telo mora biti isto za isti kljuc idempotencije — hash zahteva na
+  /// serveru racuna se nad putanjom i telom, pa telo ne zavisi od toga
+  /// kako je poziv stigao (online ili iz reda).
+  Future<Proposal> _change(
+    String action,
+    RoomId roomId,
+    ProposalId proposalId,
+    String? idempotencyKey,
+  ) async {
     final json = await _api.postJson(
-      '/rooms/${roomId.value}/proposals/${proposalId.value}/withdraw',
+      '/rooms/${roomId.value}/proposals/${proposalId.value}/$action',
       body: {'proposalId': proposalId.value},
       idempotencyKey: idempotencyKey,
     );

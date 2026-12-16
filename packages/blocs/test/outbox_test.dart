@@ -49,7 +49,7 @@ PendingOperation _op({
       payloadJson ??
       (kind == OutboxKind.proposeSong
           ? proposeSongPayload(_song)
-          : withdrawProposalPayload(const ProposalId('p5'))),
+          : proposalChangePayload(const ProposalId('p5'))),
   createdAt: createdAt ?? _now,
   status: status,
   attempts: attempts,
@@ -149,16 +149,16 @@ void main() {
     });
 
     test('withdraw: telo je {proposalId} i vraca ID', () {
-      final payload = withdrawProposalPayload(const ProposalId('p5'));
+      final payload = proposalChangePayload(const ProposalId('p5'));
       expect(jsonDecode(payload), {'proposalId': 'p5'});
-      expect(proposalIdFromWithdrawPayload(payload), const ProposalId('p5'));
-      expect(proposalIdFromWithdrawPayload('nije json'), isNull);
+      expect(proposalIdFromPayload(payload), const ProposalId('p5'));
+      expect(proposalIdFromPayload('nije json'), isNull);
     });
 
     test('ostecen payload vraca null', () {
       expect(songFromProposePayload('{}'), isNull);
       expect(songFromProposePayload('nije json'), isNull);
-      expect(proposalIdFromWithdrawPayload('{}'), isNull);
+      expect(proposalIdFromPayload('{}'), isNull);
     });
   });
 
@@ -167,10 +167,15 @@ void main() {
 
     setUp(() => repository = _MockRepository());
 
-    OutboxSyncer syncerWith(FakeOfflineStore store, {DateTime? at}) =>
+    OutboxSyncer syncerWith(
+      FakeOfflineStore store, {
+      DateTime? at,
+      UserId? Function()? currentUser,
+    }) =>
         OutboxSyncer(
           repository: repository,
           store: store,
+          currentUser: currentUser ?? () => _user,
           clock: () => at ?? _now,
         );
 
@@ -224,6 +229,33 @@ void main() {
       ).called(1);
     });
 
+    test('uklanjanje i pustena idu na svoj poziv, sa svojim kljucem', () async {
+      const id = ProposalId('p5');
+      final store = FakeOfflineStore(
+        outbox: [
+          _op(key: 'ukloni', kind: OutboxKind.removeProposal),
+          _op(key: 'pustena', kind: OutboxKind.markPlayed),
+        ],
+      );
+      when(
+        () => repository.removeProposal(
+          roomId: _roomId,
+          proposalId: id,
+          idempotencyKey: 'ukloni',
+        ),
+      ).thenAnswer((_) async => _proposal().withStatus(const Removed()));
+      when(
+        () => repository.markPlayed(
+          roomId: _roomId,
+          proposalId: id,
+          idempotencyKey: 'pustena',
+        ),
+      ).thenAnswer((_) async => _proposal().withStatus(Played(_now)));
+
+      expect(await syncerWith(store).flushFor(_user), 2);
+      expect(store.outboxNow, isEmpty);
+    });
+
     test('server odbije: operacija ostaje u redu kao odbijena i ne salje se vise', () async {
       final store = FakeOfflineStore(outbox: [_op()]);
       when(
@@ -266,6 +298,42 @@ void main() {
         ),
       ).called(1);
     });
+
+    for (final code in [ErrorCodes.sessionExpired, ErrorCodes.unauthenticated]) {
+      test('mrtva prijava ($code): red ostaje pending, salje se posle nove prijave', () async {
+        final store = FakeOfflineStore(
+          outbox: [_op(key: 'kljuc-1'), _op(key: 'kljuc-2')],
+        );
+        var sessionValid = false;
+        final sentKeys = <String?>[];
+        when(
+          () => repository.propose(
+            roomId: any(named: 'roomId'),
+            song: any(named: 'song'),
+            proposedBy: any(named: 'proposedBy'),
+            idempotencyKey: any(named: 'idempotencyKey'),
+          ),
+        ).thenAnswer((call) async {
+          sentKeys.add(call.namedArguments[#idempotencyKey] as String?);
+          if (!sessionValid) throw ServerRejected(ApiError(code: code));
+          return _proposal();
+        });
+
+        expect(await syncerWith(store).flushFor(_user), 0);
+        expect(
+          store.outboxNow.map((op) => op.status),
+          everyElement(OutboxStatus.pending),
+        );
+        // Prolaz je prekinut: druga operacija nije ni pokusana.
+        expect(sentKeys, ['kljuc-1']);
+
+        sessionValid = true;
+        final later = _now.add(const Duration(minutes: 10));
+        expect(await syncerWith(store, at: later).flushFor(_user), 2);
+        expect(store.outboxNow, isEmpty);
+        expect(sentKeys, ['kljuc-1', 'kljuc-1', 'kljuc-2']);
+      });
+    }
 
     test('tehnicki kvar: ostaje pending, backoff vazi, sledeci pokusaj uspeva', () async {
       final store = FakeOfflineStore(outbox: [_op()]);
@@ -385,10 +453,55 @@ void main() {
         ),
       ).thenAnswer((_) async => _proposal());
 
-      expect(await syncerWith(store).flushFor(const UserId('u2')), 1);
+      expect(await syncerWith(
+          store,
+          currentUser: () => const UserId('u2'),
+        ).flushFor(const UserId('u2')),
+        1,
+      );
       expect(store.outboxNow, hasLength(1));
       expect(store.outboxNow.single.idempotencyKey, 'tudj');
     });
+
+    for (final (opis, next) in [
+      ('odjava', null),
+      ('prijava drugog korisnika', const UserId('u2')),
+    ]) {
+      test('$opis usred prolaza: ostatak reda ceka svog vlasnika', () async {
+        final store = FakeOfflineStore(
+          outbox: [_op(key: 'kljuc-1'), _op(key: 'kljuc-2')],
+        );
+        UserId? loggedIn = _user;
+        final sentKeys = <String?>[];
+        when(
+          () => repository.propose(
+            roomId: any(named: 'roomId'),
+            song: any(named: 'song'),
+            proposedBy: any(named: 'proposedBy'),
+            idempotencyKey: any(named: 'idempotencyKey'),
+          ),
+        ).thenAnswer((call) async {
+          sentKeys.add(call.namedArguments[#idempotencyKey] as String?);
+          // Prijava se menja dok je prva operacija u letu.
+          if (sentKeys.length == 1) loggedIn = next;
+          return _proposal();
+        });
+        final syncer = syncerWith(store, currentUser: () => loggedIn);
+
+        expect(await syncer.flushFor(_user), 1);
+        expect(sentKeys, ['kljuc-1']);
+        expect(store.outboxNow.single.idempotencyKey, 'kljuc-2');
+        expect(store.outboxNow.single.status, OutboxStatus.pending);
+        // Nije ni pokusana, pa pauza ponavljanja nije potrosena.
+        expect(store.outboxNow.single.attempts, 0);
+
+        // Vlasnik se ponovo prijavi: ostatak krece.
+        loggedIn = _user;
+        expect(await syncer.flushFor(_user), 1);
+        expect(sentKeys, ['kljuc-1', 'kljuc-2']);
+        expect(store.outboxNow, isEmpty);
+      });
+    }
 
     test('ignoreBackoff salje odmah iako pauza ponavljanja jos traje', () async {
       final store = FakeOfflineStore(

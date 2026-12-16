@@ -32,6 +32,7 @@ import 'home/rooms_screen.dart';
 import 'room/proposal/new_proposal_screen.dart';
 import 'room/proposal/proposal_detail_screen.dart';
 import 'room/room_shell.dart';
+import 'shared/auto_refresh.dart';
 
 GoRouter createRouter({
   required ProposalRepository repository,
@@ -66,7 +67,25 @@ GoRouter createRouter({
           hostId: _currentUser(authBloc),
           offlineStore: offlineStore,
         )..add(const RoomsRequested()),
-        child: const RoomsScreen(),
+        child: AutoRefresh(
+          onTick: (context) =>
+              context.read<RoomsBloc>().add(const RoomsRefreshRequested()),
+          // Veza se vratila: red krece odmah, kao i iz otvorene sobe.
+          child: BlocListener<RoomsBloc, RoomsState>(
+            listenWhen: (previous, state) =>
+                previous is RoomsLoaded &&
+                previous.sync.failure != null &&
+                state is RoomsLoaded &&
+                state.sync.failure == null,
+            listener: (_, _) => unawaited(
+              outboxSyncer?.flushFor(
+                _currentUser(authBloc),
+                ignoreBackoff: true,
+              ),
+            ),
+            child: RoomsScreen(offlineStore: offlineStore),
+          ),
+        ),
       ),
     ),
     ShellRoute(
@@ -85,7 +104,12 @@ GoRouter createRouter({
           child: _OutboxBridge(
             syncer: outboxSyncer,
             userId: _currentUser(authBloc),
-            child: _RuleErrorListener(child: child),
+            child: AutoRefresh(
+              onTick: (context) => context.read<ProposalListBloc>().add(
+                const ProposalsRefreshRequested(),
+              ),
+              child: _RuleErrorListener(child: child),
+            ),
           ),
         );
       },
@@ -227,11 +251,15 @@ class _RuleErrorListener extends StatelessWidget {
   Widget build(BuildContext context) =>
       BlocListener<ProposalListBloc, ProposalListState>(
         listenWhen: (_, state) =>
-            (state is ProposalsLoaded && state.ruleError != null) ||
+            (state is ProposalsLoaded &&
+                (state.ruleError != null || state.voteUnsent)) ||
             (state is ProposalsError && state.reason != null),
         listener: (context, state) {
           final message = switch (state) {
             ProposalsLoaded(ruleError: final error?) => ruleMessage(error),
+            ProposalsLoaded(voteUnsent: true) =>
+              'Glas nije poslat: nema veze sa serverom. '
+                  'Glasanje radi samo uz mrežu.',
             ProposalsError(reason: final reason?) => serverMessage(reason),
             _ => null,
           };

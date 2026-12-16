@@ -33,6 +33,7 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 
 import '../outbox/idempotency_key.dart';
 import '../outbox/outbox_payload.dart';
+import '../outbox/proposal_change.dart';
 import '../ports/offline_store.dart';
 import '../ports/proposal_repository.dart';
 import '../ports/room_snapshot.dart';
@@ -62,10 +63,16 @@ final class ProposalListBloc
     on<ProposalListEvent>(
       (event, emit) => switch (event) {
         ProposalsRequested() => _onRequested(emit),
+        ProposalsRefreshRequested() => _onRefreshRequested(),
+        RefreshCompleted() => _onRefreshCompleted(event, emit),
         ProposalAdded(:final song) => _onAdded(song, emit),
         VoteCast(:final proposalId) => _onVoteCast(proposalId, emit),
         ProposalWithdrawn(:final proposalId) =>
-          _onWithdrawn(proposalId, emit),
+          _onChanged(OutboxKind.withdrawProposal, proposalId, emit),
+        ProposalRemoved(:final proposalId) =>
+          _onChanged(OutboxKind.removeProposal, proposalId, emit),
+        ProposalMarkedPlayed(:final proposalId) =>
+          _onChanged(OutboxKind.markPlayed, proposalId, emit),
         CacheSnapshotArrived(:final cached) =>
           _onCacheArrived(cached, emit),
         OutboxArrived(:final outbox) => _onOutboxArrived(outbox, emit),
@@ -85,9 +92,9 @@ final class ProposalListBloc
           skipFirst = false;
           return;
         }
-        if (snapshot == null || isClosed) return;
+        if (snapshot == null || _closing) return;
         final cached = await store.readRoom(_roomId);
-        if (cached != null && !isClosed) {
+        if (cached != null && !_closing) {
           add(CacheSnapshotArrived(cached));
         }
       });
@@ -102,7 +109,7 @@ final class ProposalListBloc
           skipFirstOutbox = false;
           return;
         }
-        if (!isClosed) add(OutboxArrived(outbox));
+        if (!_closing) add(OutboxArrived(outbox));
       });
     }
   }
@@ -120,12 +127,24 @@ final class ProposalListBloc
   /// Ishod poslednjeg osvezavanja; bez store-a zauvek prazan.
   SyncStatus _sync = const SyncStatus();
 
+  /// Broj upisa snimka u ovom Bloc-u: po njemu se prepoznaje odgovor tihog
+  /// osvezavanja koji je krenuo pre neke korisnikove akcije.
+  int _snapshotWrites = 0;
+
+  /// Soba je napustena (npr. odjava): zakasneo odgovor se ne upisuje u bazu
+  /// koja je mozda vec obrisana.
+  bool _closing = false;
+
+  /// Tiho osvezavanje je u toku; sledeci otkucaj tajmera se preskace.
+  bool _refreshing = false;
+
   /// Red operacija korisnika za ovu sobu (sve vrste i svi statusi): cita se
   /// na ucitavanju i prati kroz `watchOutboxForUser`.
   List<PendingOperation> _outbox = const [];
 
   @override
   Future<void> close() async {
+    _closing = true;
     await _cacheSub?.cancel();
     await _outboxSub?.cancel();
     return super.close();
@@ -135,11 +154,11 @@ final class ProposalListBloc
   User get _user =>
       User(id: _currentUser, displayName: '', role: _currentRole);
 
-  /// Da li tekuci korisnik sme da povuce [proposal] — isto pravilo koje
-  /// Bloc proverava pre poziva porta, pa ekran dugme prikazuje tacno kad
-  /// akcija ima smisla.
-  bool canWithdraw(Proposal proposal) =>
-      checkCanWithdraw(user: _user, proposal: proposal).isValid;
+  /// Da li tekuci korisnik sme izmenu [kind] nad [proposal] — isto pravilo
+  /// koje Bloc proverava pre poziva porta, pa ekran dugme prikazuje tacno
+  /// kad akcija ima smisla.
+  bool canChange(OutboxKind kind, Room room, Proposal proposal) =>
+      _changeError(kind, room, proposal) == null;
 
   Future<void> _onRequested(Emitter<ProposalListState> emit) async {
     // Sa lokalnom bazom: kes prvo (bez Loading-a kad ima podataka —
@@ -190,6 +209,64 @@ final class ProposalListBloc
         emit(const ProposalsError());
       }
     }
+  }
+
+  /// Zahtev tece VAN reda dogadjaja: obrada je redna, pa bi cekanje odgovora
+  /// ovde (do isteka od 10 s) zadrzalo glas ili predlog korisnika. Ishod se
+  /// vraca kao [RefreshCompleted].
+  void _onRefreshRequested() {
+    if (_offlineStore == null || _refreshing) return;
+    if (state is ProposalsInitial || state is ProposalsLoading) return;
+    _refreshing = true;
+    unawaited(_refresh(_snapshotWrites));
+  }
+
+  Future<void> _refresh(int startedAtWrite) async {
+    RefreshCompleted result;
+    try {
+      result = RefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        snapshot: await _repository.loadRoom(_roomId),
+      );
+    } on ServerRejected catch (rejected) {
+      result = RefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        failure: RefreshFailure.serverRejected,
+        rejection: rejected.error,
+      );
+    } on Exception {
+      result = RefreshCompleted(
+        startedAtWrite: startedAtWrite,
+        failure: RefreshFailure.noConnection,
+      );
+    } finally {
+      _refreshing = false;
+    }
+    if (!_closing) add(result);
+  }
+
+  Future<void> _onRefreshCompleted(
+    RefreshCompleted result,
+    Emitter<ProposalListState> emit,
+  ) async {
+    // Korisnik je u medjuvremenu nesto promenio: njegovo stanje je novije,
+    // a sledeci otkucaj donosi sveze.
+    if (result.startedAtWrite != _snapshotWrites) return;
+    final fresh = result.snapshot;
+    if (fresh != null) {
+      await _cacheSnapshot(fresh, _clock());
+      // Bez `ruleError`: poruka je vec prikazana i ne sme da se ponovi.
+      emit(_stateFor(fresh));
+      return;
+    }
+    final shown = _currentSnapshot;
+    if (shown == null) return;
+    _sync = SyncStatus(
+      refreshedAt: _sync.refreshedAt,
+      failure: result.failure,
+      rejection: result.rejection,
+    );
+    emit(_stateFor(shown));
   }
 
   /// Snimak iz baze je nov (nase osvezavanje ili upis drugog izvora):
@@ -267,8 +344,9 @@ final class ProposalListBloc
   /// (i `sync` ostaje prazan, kao pre KT3).
   Future<void> _cacheSnapshot(RoomSnapshot snapshot, DateTime at) async {
     final store = _offlineStore;
-    if (store == null) return;
+    if (store == null || _closing) return;
     _sync = SyncStatus(refreshedAt: at);
+    _snapshotWrites++;
     try {
       await store.saveRoomSnapshot(snapshot, at);
     } on Exception {
@@ -418,6 +496,9 @@ final class ProposalListBloc
       return;
     }
 
+    // Nov pokusaj brise staru poruku, da se i ponovljen neuspeh prikaze.
+    if (state case ProposalsLoaded(voteUnsent: true)) emit(_stateFor(snapshot));
+
     try {
       final vote = await _repository.vote(
         roundId: snapshot.round.id,
@@ -436,21 +517,25 @@ final class ProposalListBloc
       await _onRejected(rejected, emit);
     } on Exception {
       // Glasanje je namerno samo uz mrezu (KT3): ne ulazi u red, ali sa
-      // kesom ne brise ekran sobe — poslednji snimak ostaje uz indikator
-      // "Nema veze sa serverom".
+      // kesom ne brise ekran sobe — poslednji snimak ostaje, a korisnik
+      // saznaje da glas nije poslat (`voteUnsent`).
       if (_offlineStore != null) {
         _sync = SyncStatus(
           refreshedAt: _sync.refreshedAt,
           failure: RefreshFailure.noConnection,
         );
-        emit(_stateFor(snapshot, sync: _sync));
+        emit(_stateFor(snapshot, voteUnsent: true));
       } else {
         emit(const ProposalsError());
       }
     }
   }
 
-  Future<void> _onWithdrawn(
+  /// Izmena stanja predloga (povlacenje, uklanjanje, pustena): pravilo iz
+  /// domena, pa server ili red. Dok ceka u redu, predlog na ekranu ostaje
+  /// kakav je na serveru, pa posle odbijanja nema sta da se vraca.
+  Future<void> _onChanged(
+    OutboxKind kind,
     ProposalId proposalId,
     Emitter<ProposalListState> emit,
   ) async {
@@ -460,28 +545,23 @@ final class ProposalListBloc
         snapshot.proposals.where((p) => p.id == proposalId).firstOrNull;
     if (proposal == null) return;
 
-    final outcome = checkCanWithdraw(user: _user, proposal: proposal);
-    if (outcome case RuleInvalid(:final error)) {
-      emit(_stateFor(snapshot, ruleError: error));
+    final violation = _changeError(kind, snapshot.room, proposal);
+    if (violation != null) {
+      emit(_stateFor(snapshot, ruleError: violation));
       return;
     }
 
     final store = _offlineStore;
-    final payload = withdrawProposalPayload(proposalId);
+    final payload = proposalChangePayload(proposalId);
     if (store != null && _sync.failure == RefreshFailure.noConnection) {
-      await _enqueue(
-        store,
-        emit,
-        snapshot,
-        kind: OutboxKind.withdrawProposal,
-        payloadJson: payload,
-      );
+      await _enqueue(store, emit, snapshot, kind: kind, payloadJson: payload);
       return;
     }
 
     final key = store == null ? null : newIdempotencyKey();
     try {
-      final withdrawn = await _repository.withdrawProposal(
+      final changed = await _repository.changeProposal(
+        kind,
         roomId: _roomId,
         proposalId: proposalId,
         idempotencyKey: key,
@@ -490,8 +570,7 @@ final class ProposalListBloc
         room: snapshot.room,
         round: snapshot.round,
         proposals: [
-          for (final p in snapshot.proposals)
-            p.id == withdrawn.id ? withdrawn : p,
+          for (final p in snapshot.proposals) p.id == changed.id ? changed : p,
         ],
         votes: snapshot.votes,
       );
@@ -509,7 +588,7 @@ final class ProposalListBloc
           store,
           emit,
           snapshot,
-          kind: OutboxKind.withdrawProposal,
+          kind: kind,
           payloadJson: payload,
           idempotencyKey: key,
         );
@@ -518,6 +597,27 @@ final class ProposalListBloc
       }
     }
   }
+
+  /// Pravilo iz domena za izmenu [kind], ili `null` kad je dozvoljena.
+  ProposalRuleError? _changeError(
+    OutboxKind kind,
+    Room room,
+    Proposal proposal,
+  ) =>
+      switch (kind) {
+        OutboxKind.withdrawProposal =>
+          checkCanWithdraw(user: _user, proposal: proposal).error,
+        OutboxKind.removeProposal => _firstViolation([
+            checkAllowed(user: _user, action: UserAction.removeProposal),
+            checkRemovable(proposal: proposal),
+          ]),
+        OutboxKind.markPlayed => checkCanMarkPlayed(
+            user: _user,
+            room: room,
+            proposal: proposal,
+          ).error,
+        OutboxKind.proposeSong => null,
+      };
 
   /// Server je odbio akciju: razlog ide u stanje, pa Bloc SAM osvezava
   /// sobu. Bez Loading-a — razlog odbijanja ostaje na ekranu dok reload
@@ -553,6 +653,7 @@ final class ProposalListBloc
     ProposalRuleError? ruleError,
     Proposal? lastAdded,
     SyncStatus? sync,
+    bool voteUnsent = false,
   }) {
     final effectiveSync = sync ?? _sync;
     if (snapshot.proposals.isEmpty) {
@@ -567,6 +668,7 @@ final class ProposalListBloc
       ),
       ruleError: ruleError,
       lastAdded: lastAdded,
+      voteUnsent: voteUnsent,
       sync: effectiveSync,
       outbox: _outbox,
     );

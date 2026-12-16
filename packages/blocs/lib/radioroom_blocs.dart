@@ -19,6 +19,7 @@ export 'src/outbox/idempotency_key.dart';
 export 'src/outbox/outbox_payload.dart';
 export 'src/outbox/outbox_retry.dart';
 export 'src/outbox/outbox_syncer.dart';
+export 'src/outbox/proposal_change.dart';
 export 'src/auth/auth_bloc.dart';
 export 'src/auth/auth_event.dart';
 export 'src/auth/auth_repository.dart';
