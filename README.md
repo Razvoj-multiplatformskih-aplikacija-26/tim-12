@@ -102,6 +102,13 @@ Podrazumevano aplikacije gađaju `http://localhost:8080`. Za drugu adresu (telef
 flutter run --dart-define=API_BASE_URL=http://192.168.1.5:8080
 ```
 
+#### Android uređaj i server na računaru
+
+Na Android uređaju je `localhost` sam uređaj, a ne računar. Dva načina:
+
+- **USB ili emulator**: `adb reverse tcp:8080 tcp:8080`, pa običan `flutter run`. Ovako veza ide kroz kabl, pa je avionski režim **ne prekida**.
+- **Wi-Fi**: `flutter run --dart-define=API_BASE_URL=http://<adresa računara>:8080`, sa telefonom i računarom na istoj mreži. Avionski režim tada stvarno prekida vezu, pa je ovo način za proveru sukoba. Za emulator je adresa računara `10.0.2.2`.
+
 Za veb pokretanje potreban je Chrome/Chromium (`CHROME_EXECUTABLE` pokazuje na njega ako nije na podrazumevanoj putanji). Android emulator zahteva Android SDK (uputstvo: `flutter doctor`). macOS desktop i iOS simulator zahtevaju Xcode 15 ili noviji.
 
 Bez servera aplikacije rade protiv ugrađenih lažnih podataka samo u testovima; na pokretanju uvek zovu server i bez njega pokazuju poruku o nedostupnosti umesto večnog učitavanja.
@@ -115,7 +122,7 @@ Lozinka za sve naloge: `demo1234` (u bazi su samo bcrypt heševi). Prijava prež
 | ana, marko, jelena, nikola, sara | slušalac | mobilna |
 | spamer | slušalac, blokiran (odbija ga i prijava) | — |
 | luka, mila | host | mobilna |
-| moderator | moderator | backoffice (slušaoca odbija rečima) |
+| moderator | moderator | backoffice (slušaoca odbija rečima) i mobilna (uklanjanje predloga) |
 
 Sobe iz demo podataka: `r1` „Petak u Studentskom" (puna, sva stanja predloga), `r2` „Prazna soba" (prazan prikaz), plus pauzirana i zatvorena soba za backoffice tok.
 
@@ -156,9 +163,18 @@ Server rute (`apps/server`, Relic 1.2.0): `GET /health`, `POST /auth/login|logou
 
 ### Izbor klijenta: mobilna aplikacija
 
+| | Mobilna (izabrana) | Backoffice |
+| --- | --- | --- |
+| Ko i gde radi | slušalac i host na žurci, u prostoru sa lošim signalom | moderator na radnom mestu, uz stalnu mrežu |
+| Koliko je bez mreže (procena) | od nekoliko minuta do nekoliko sati, više puta u toku večeri | retko i kratko |
+| Na koliko uređaja su isti podaci | svaki slušalac i host u sobi, desetine telefona | jedan do dva računara |
+| Da li posao može da čeka | predlog i povlačenje mogu, važe i kad stignu kasnije | ne, odluka traži sveže stanje |
+
+Otuda i rok od 24 sata za ključeve ponovljenih operacija: duži je od najdužeg očekivanog prekida.
+
 Bez mreže najduže stoji posao **slušaoca u mobilnoj aplikaciji**: telefon nosi na žurku, u prostor gde signal puca, i tamo predlaže pesme dok sluša. Taj posao bez veze mora da može: da vidi sobu i predloge (poslednje stanje), da napiše predlog pesme i da povuče svoj predlog — sve to će mreža proslediti serveru kad se vrati, bez gubitka. Isti podaci postoje na više uređaja (slušaoci u sobi, moderator u backoffice-u), a šta ko sme na njima odlučuje i dalje server po istim pravilima iz domena.
 
-Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz žičanu/zidnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema kaže „Nema veze sa serverom" i nudi ponovni pokušaj; ništa ne glumi.
+Otuda **backoffice nije izabran**: moderator radi na radnom mestu uz stalnu mrežu i njegov posao (uklanjanje, zatvaranje, blokiranje) ne staje kad veza pukne — a i da stane, brza intervencija bez servera je opasna (ne vidiš ko je već obrisao). Backoffice u pregledaču kada veze nema kaže „Nema veze sa serverom" i nudi ponovni pokušaj; ništa ne glumi.
 
 Iz istog razloga **glasanje namerno radi samo uz mrežu**: rok runde određuje server, a glas posle isteka runde se odbacuje — glasanje bez mreže "za svaki slučaj" bilo bi tiho izgubljeno ili, gore, važilo po satu telefona. Predlog i povlačenje smeju da kasne (ulaze u sledeću otvorenu rundu; povlačenje proverava server), glasanje ne sme.
 
@@ -171,8 +187,6 @@ Lokalna baza je drift/SQLite u mobilnoj aplikaciji, iza porta `OfflineStore` u `
 Pri pokretanju aplikacije bez mreže (`SessionRestored`) token i profil poslednjeg prijavljenog korisnika ostaju u bezbednom skladištu, pa se aplikacija otvara odmah kao prijavljen korisnik sa poslednjim keširanim podacima; ako je sesija u međuvremenu istekla na serveru, prvi poziv po povratku veze vraća 401 i odjavljuje sesiju uz poruku da je prijava istekla.
 
 Podaci prijave (keš soba, snimaka i profil korisnika) se na odjavi i pri isteku prijave brišu sa uređaja — **i kad odjava ide bez mreže** (lokalno se odjavljuje odmah, token se briše, server sesiju ionako isteče sama). Red neposlatih operacija odjava namerno **ne briše**: operacija ostaje vezana za `userId` koji ju je napravio, ne šalje se u ime sledećeg korisnika na uređaju i čeka svog vlasnika (stavka 4). Ako ima neposlatih izmena, aplikacija pre odjave kaže koliko ih je i da će biti poslate kad se isti korisnik ponovo prijavi, a korisnik može da odustane. Ko se zatim prijavi, vidi samo svoj red i keš koji se tek puni njegovim odgovorima.
-
-Status po celinama: baza + port + brisanje na odjavi su u `kt3/base`; tok keša (`kt3/cache`) je ožičen — ekrani sobe, detalja i liste soba podatke dobijaju iz lokalne baze kroz tok, odgovori servera se u bazu upisuju pre prikaza, a bez mreže poslednji snimak ostaje uz indikator stanja veze i vremena poslednjeg osvežavanja (razlog razlikuje „nema veze" od „server odbio"). Red operacija i tačno-jednom su u `kt3/outbox` (opis ispod), sukob (odbijena operacija izlazi iz reda uz poruku) u `kt3/conflict`.
 
 ### Red operacija i tačno-jednom (idempotencija)
 
@@ -205,8 +219,6 @@ Odbačeno: *poslednja izmena važi* (puštena pesma bi naknadno postala uklonjen
 
 **Na uređaju**: izmena koja čeka slanje ima oznaku „Čeka slanje", a predlog na ekranu ostaje kakav je na serveru. Kad server odbije izmenu, ona se više ne šalje, soba se osvežava, a iznad svih ekrana stoji poruka sa razlogom i dugmetom „U redu" (`apps/mobile/lib/rejected_notices.dart`). Poruka se čita iz trajnog reda, pa je korisnik vidi i na drugom ekranu i posle ponovnog pokretanja; iz reda izlazi tek kad je potvrdi.
 
-**Provera rada bez mreže** (emulator): pokreni sistem kao u KT2 sekciji, uđi u sobu (baza se puni), pa zaustavi server (`docker compose stop server`) i ponovo uđi u sobu — podaci ostaju iz keša, indikator u vrhu sobe pokazuje „Nema veze sa serverom · od HH:mm". Ponovnim ulaskom posle `docker compose start server` podaci se osveže. Isto važi i na telefonu (isključi Wi-Fi/mobilne podatke). **Red operacija**: dok je server zaustavljen, predloži pesmu u Pretrazi — poruka „predlog je sačuvan" i kartica „Čeka slanje" u Glasaj tabu; pokreni server — u roku od najviše 30 s (ili odmah po ulasku u sobu) red se isprazni, kartica nestaje, a predlog je u sobi. Gašenje i ponovno pokretanje aplikacije sa neposlatim redom: predlog se sam pošalje pri prijavi.
-
 ### Plugin: jačina zvuka medija
 
 Host pre puštanja pobednika na tabu „Trenutno" vidi i podešava jačinu zvuka svog telefona, da publika čuje pesmu. Slušaoci tu karticu nemaju.
@@ -225,3 +237,29 @@ Host pre puštanja pobednika na tabu „Trenutno" vidi i podešava jačinu zvuka
 - Odbačeno: ručni `MethodChannel` (imena metoda i tipovi bi se pisali dva puta, u Dartu i Kotlinu, a greška se vidi tek u radu).
 
 Generisani fajlovi (`*.g.dart`, `*.g.kt`) su komitovani; prave se sa `dart run pigeon --input pigeons/media_volume.dart` iz `plugins/media_volume`.
+
+### Provera rada bez mreže
+
+Priprema: ceo sistem je podignut (`docker compose up --build`), a mobilna aplikacija radi na Android telefonu ili emulatoru (vidi „Android uređaj i server na računaru"). Prijavi se i uđi u sobu „Petak u Studentskom" dok mreže ima, da se podaci sačuvaju. Veza se prekida sa `docker compose stop server` (svima), a vraća sa `docker compose start server`. Za sukob je potreban prekid po uređaju: avionski režim, uz telefon povezan preko Wi-Fi-ja.
+
+| # | Šta se proverava | Koraci | Očekivano |
+| --- | --- | --- | --- |
+| 1 | čitanje bez mreže | zaustavi server, sačekaj do 30 s, izađi iz sobe i uđi ponovo | lista i soba su tu, indikator kaže „Nema veze sa serverom" i od kada su podaci |
+| 2 | hladan start | zaustavi server, ugasi aplikaciju i pokreni je ponovo | korisnik je i dalje prijavljen i vidi poslednje podatke |
+| 3 | red operacija | kao `ana` bez mreže predloži pesmu u Pretrazi, pa pokreni server | kartica „Čeka slanje"; posle povratka veze nestaje sama, a predlog je u sobi tačno jednom |
+| 4 | red preživljava gašenje | kao 3, ali pre pokretanja servera ugasi i ponovo otvori aplikaciju | operacija i dalje čeka i šalje se sama |
+| 5 | glasanje | bez mreže glasaj za pesmu | poruka da glas nije poslat; u redu nema ničega |
+| 6 | sukob | vidi ispod | važi prva izmena, druga se odbija uz razlog |
+| 7 | odjava | bez mreže predloži pesmu, pa se odjavi | upozorenje koliko izmena čeka; drugi korisnik ih ne vidi, a šalju se kad se isti korisnik ponovo prijavi |
+| 8 | backoffice | zaustavi server i osveži listu | „Nema veze sa serverom" i „Pokušaj ponovo", bez beskonačnog učitavanja |
+
+**Sukob, sa dva uređaja** (telefon i emulator, ili dva telefona): na prvom je prijavljen `luka` (host), na drugom `moderator`, oba u sobi „Petak u Studentskom" na detalju pobednika „Seven Nation Army".
+
+1. Na oba uređaja uključi avionski režim.
+2. Host: „Označi kao puštenu". Moderator: „Ukloni predlog". Na oba piše „Čeka slanje".
+3. Moderatoru vrati mrežu i sačekaj da oznaka nestane, pa vrati mrežu hostu.
+4. Kod hosta se pojavljuje poruka da pesma nije označena kao puštena, sa razlogom da je u međuvremenu uklonjena. Ostaje i posle ponovnog pokretanja, dok je korisnik ne potvrdi sa „U redu".
+
+Obrnutim redosledom u koraku 3 odbija se moderator. **Ista namera**: prijavi `luka` na oba uređaja i na oba označi pesmu kao puštenu; oba uspevaju, bez poruke o grešci. Demo podaci imaju jednog pobednika, pa se pre ponavljanja baza vraća na početak sa `docker compose down -v` (briše sve podatke) i `docker compose up`.
+
+Ponovljen zahtev sa istim ključem, kad server izvrši operaciju a odgovor se izgubi, i istovremeni zahtevi provereni su testovima servera nad pravom bazom: `cd apps/server && REQUIRE_DB=1 dart test` (baza mora da radi).
