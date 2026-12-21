@@ -39,6 +39,7 @@ class RoomShell extends StatefulWidget {
     super.key,
     required this.roomId,
     required this.currentUser,
+    this.mediaVolume,
     this.onSimulateError,
     this.themeMode,
     this.onToggleTheme,
@@ -46,6 +47,7 @@ class RoomShell extends StatefulWidget {
 
   final RoomId roomId;
   final UserId currentUser;
+  final MediaVolumeControl? mediaVolume;
   final VoidCallback? onSimulateError;
 
   /// Tekuci rezim teme (za labelu stavke) i prekidac na sledeci.
@@ -188,7 +190,10 @@ class _RoomShellState extends State<RoomShell>
               roomId: widget.roomId,
               currentUser: widget.currentUser,
             ),
-            const NowTab(),
+            NowTab(
+              currentUser: widget.currentUser,
+              mediaVolume: widget.mediaVolume,
+            ),
           ],
         ),
         floatingActionButton: _RoomFab(tabs: _tabs, onAdd: _goSearch),

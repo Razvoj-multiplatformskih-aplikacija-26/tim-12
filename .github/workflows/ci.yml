@@ -44,10 +44,19 @@ jobs:
 
       - name: Test packages and apps
         run: |
-          for dir in packages/*/ apps/*/; do
+          for dir in packages/*/ plugins/*/ apps/*/; do
             if [ -d "${dir}test" ]; then
               echo "::group::${dir}"
               (cd "${dir}" && flutter test)
               echo "::endgroup::"
             fi
+          done
+
+      # Zajednicki paketi su cist Dart: isti testovi i u pregledacu.
+      - name: Test shared packages in Chrome
+        run: |
+          for pkg in domain contract mapping blocs api_client; do
+            echo "::group::${pkg}"
+            (cd "packages/${pkg}" && dart test -p chrome)
+            echo "::endgroup::"
           done

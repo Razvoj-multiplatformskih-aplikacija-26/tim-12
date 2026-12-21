@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:media_volume/media_volume.dart';
 import 'package:radioroom_api_client/radioroom_api_client.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
@@ -72,6 +73,8 @@ void main() {
         authBloc: authBloc,
         offlineStore: offlineStore,
         outboxSyncer: outboxSyncer,
+        // Plugin je adapter porta; ostatak aplikacije zna samo za port.
+        mediaVolume: PlatformMediaVolume(),
         // Bez laznog repozitorijuma nema okidaca greske: stavka menija se
         // tada ne prikazuje (`onSimulateError` je nullable u ruteru).
         themeMode: themeMode,

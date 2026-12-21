@@ -56,6 +56,9 @@ dependencies:
   # odbijanja (`ServerRejected`).
   radioroom_contract:
     path: ../../packages/contract
+  # Sopstveni plugin (KT3): jacina zvuka, adapter porta iz `blocs`.
+  media_volume:
+    path: ../../plugins/media_volume
   flutter_bloc: ^9.1.1
   go_router: ^18.1.2
   url_launcher: ^6.3.1

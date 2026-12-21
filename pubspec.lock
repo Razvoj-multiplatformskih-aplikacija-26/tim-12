@@ -185,6 +185,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  code_builder:
+    dependency: transitive
+    description:
+      name: code_builder
+      sha256: "811709c1badd02fc054039a13f66e0db1961865f9a314175f68c3eaeebec786f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.13.0"
   collection:
     dependency: transitive
     description:
@@ -709,6 +717,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
+  pigeon:
+    dependency: transitive
+    description:
+      name: pigeon
+      sha256: ac250c463b48010c80be0ea099034ae2a37eb897c6765ee6dd5d10680b1732bd
+      url: "https://pub.dev"
+    source: hosted
+    version: "30.0.5"
   platform:
     dependency: transitive
     description:

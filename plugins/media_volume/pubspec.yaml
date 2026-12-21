@@ -1,0 +1,32 @@
+name: media_volume
+description: "RadioRoom plugin: jacina zvuka medija na Androidu (Kotlin, Pigeon)."
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Port `MediaVolumeControl`: plugin je njegov adapter.
+  radioroom_blocs:
+    path: ../../packages/blocs
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Pravi Dart i Kotlin stranu veze iz `pigeons/media_volume.dart`.
+  pigeon: ^30.0.5
+
+flutter:
+  plugin:
+    # Samo Android: na ostalim platformama nema ko da odgovori na poziv, pa
+    # adapter javlja `MediaVolumeUnavailable`.
+    platforms:
+      android:
+        package: rs.radioroom.media_volume
+        pluginClass: MediaVolumePlugin

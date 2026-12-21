@@ -1,5 +1,9 @@
 // Ugovor je cist Dart: ne uvozi domenski paket, Flutter ni `dart:io`
 // (zahtev KT2, stavka 2). Ovaj test pada ako neko vrati takvu zavisnost.
+// Cita fajlove paketa sa diska, pa radi samo na VM-u.
+@TestOn('vm')
+library;
+
 import 'dart:io';
 
 import 'package:test/test.dart';
