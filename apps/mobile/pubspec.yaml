@@ -64,7 +64,7 @@ dependencies:
   url_launcher: ^6.3.1
   # Token u bezbednom skladistu platforme; lozinka se nikad ne cuva.
   flutter_secure_storage: ^9.2.4
-  drift: ^2.36.0
+  drift: ^2.34.4
   sqlite3_flutter_libs: ^0.6.0+eol
   path_provider: ^2.1.6
   path: ^1.9.1
@@ -83,8 +83,9 @@ dev_dependencies:
 
   # Pravi ikonice za platforme iz assets/icon/ (vidi tool/render_icon_test.dart).
   flutter_launcher_icons: ^0.14.4
-  drift_dev: ^2.36.0
-  build_runner: ^2.16.1
+  # Zakucano (i build_runner, pigeon): jaspr_builder trazi analyzer 12, a noviji drift_dev 13.
+  drift_dev: 2.34.0
+  build_runner: ">=2.15.1 <2.16.0"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
