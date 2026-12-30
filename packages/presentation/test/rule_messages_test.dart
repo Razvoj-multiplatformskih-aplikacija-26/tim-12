@@ -1,10 +1,10 @@
 // Poruke pravila: svaki tip greske daje srpski tekst sa podacima iz greske.
 // Serverska odbijanja: kod iz ugovora ({code, data}) bira poruku, sa
 // fallback-om za nepoznat kod — stara verzija ne pada na novi kod.
-import 'package:flutter_test/flutter_test.dart';
 import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
-import 'package:radioroom_ui/radioroom_ui.dart';
+import 'package:radioroom_presentation/radioroom_presentation.dart';
+import 'package:test/test.dart';
 
 void main() {
   test('max aktivnih predloga: broj i limit iz greske', () {

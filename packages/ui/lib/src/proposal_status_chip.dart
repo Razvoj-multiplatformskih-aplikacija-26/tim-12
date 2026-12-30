@@ -7,16 +7,7 @@
 // se ne doda prikaz.
 import 'package:flutter/material.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
-
-/// Oznaka stanja na srpskom.
-String statusLabel(ProposalStatus status) => switch (status) {
-  Proposed() => 'Predložena',
-  InVoting() => 'U glasanju',
-  Winner() => 'Pobednik',
-  Played() => 'Puštena',
-  Rejected() => 'Odbijena',
-  Removed() => 'Uklonjena',
-};
+import 'package:radioroom_presentation/radioroom_presentation.dart';
 
 /// Ikonica stanja.
 IconData statusIcon(ProposalStatus status) => switch (status) {

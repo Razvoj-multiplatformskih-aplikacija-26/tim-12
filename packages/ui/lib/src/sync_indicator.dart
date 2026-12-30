@@ -7,6 +7,7 @@
 // Vreme dolazi iz lokalne baze (UTC milisekunde), pa se prikazuje u
 // lokalnoj zoni uredjaja.
 import 'package:flutter/material.dart';
+import 'package:radioroom_presentation/radioroom_presentation.dart';
 
 /// Mali indikator: ikonica + tekst, za AppBar ili vrh liste.
 class SyncIndicator extends StatelessWidget {
@@ -19,12 +20,7 @@ class SyncIndicator extends StatelessWidget {
   /// je osvezavanje uspelo.
   final String? failureText;
 
-  String get _time {
-    final at = refreshedAt!.toLocal();
-    final h = at.hour.toString().padLeft(2, '0');
-    final m = at.minute.toString().padLeft(2, '0');
-    return '$h:$m';
-  }
+  String get _time => clockTime(refreshedAt!);
 
   @override
   Widget build(BuildContext context) {

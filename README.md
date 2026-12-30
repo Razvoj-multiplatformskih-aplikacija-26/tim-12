@@ -142,7 +142,7 @@ Pravila žive samo u `packages/domain` — klijent i server ih pozivaju, niko ih
 | moderator uklanja/zatvara | — | `checkAllowed` + `checkRemovable` | — |
 | uloga → aplikacija | poruka iz koda | `checkCanUseMobile` / `checkCanUseBackoffice` | role CHECK |
 
-Odbijen poziv nosi kod i podatke pravila (`{code, data}`, bez teksta); poruku na srpskom pravi klijent iz koda (`packages/ui`), nepoznat kod pada na opštu poruku umesto da sruši staru verziju. Klijent posle odbijanja automatski ponovo učitava sobu, pa zakasneli klijent odmah vidi sveže stanje (pobednika i novu rundu).
+Odbijen poziv nosi kod i podatke pravila (`{code, data}`, bez teksta); poruku na srpskom pravi klijent iz koda (`packages/presentation`), nepoznat kod pada na opštu poruku umesto da sruši staru verziju. Klijent posle odbijanja automatski ponovo učitava sobu, pa zakasneli klijent odmah vidi sveže stanje (pobednika i novu rundu).
 
 ## Ugovor klijent–server (KT2)
 

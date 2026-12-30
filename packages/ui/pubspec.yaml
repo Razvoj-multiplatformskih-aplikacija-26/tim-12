@@ -1,5 +1,5 @@
 name: radioroom_ui
-description: RadioRoom zajednicki UI (tema, font, prikaz stanja, poruke pravila) za mobilnu i backoffice.
+description: RadioRoom zajednicki UI (tema, font, prikaz stanja) za mobilnu i backoffice.
 version: 0.1.0
 
 # Privatan paket: nikad se ne objavljuje na pub.dev.
@@ -17,12 +17,9 @@ dependencies:
     sdk: flutter
   radioroom_domain:
     path: ../domain
-  # Ugovor {code, data}: iz njega `serverMessage` bira poruku za serversko
-  # odbijanje (kodovi), a `mapping` prevodi kôd u tip greske pravila.
-  radioroom_contract:
-    path: ../contract
-  radioroom_mapping:
-    path: ../mapping
+  # Tekstovi i format vremena bez Flutter-a (deli ih i javni veb).
+  radioroom_presentation:
+    path: ../presentation
 
 dev_dependencies:
   flutter_test:
