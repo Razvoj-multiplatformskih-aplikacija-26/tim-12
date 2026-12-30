@@ -5,16 +5,19 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 void main() {
-  test('svetla i tamna tema: Inter i paleta iz seed boje', () {
+  test('svetla i tamna tema: Inter, boje i tekst iz zajednickog izvora', () {
     final light = radioRoomTheme(Brightness.light);
     final dark = radioRoomTheme(Brightness.dark);
     expect(light.textTheme.bodyMedium!.fontFamily, contains('Inter'));
     expect(light.colorScheme.brightness, Brightness.light);
     expect(dark.colorScheme.brightness, Brightness.dark);
-    expect(
-      light.colorScheme.primary,
-      ColorScheme.fromSeed(seedColor: brandSeed).primary,
-    );
+    for (final (theme, tokens) in [(light, lightColors), (dark, darkColors)]) {
+      expect(theme.colorScheme.primary, Color(tokens.primary));
+      expect(theme.colorScheme.surface, Color(tokens.surface));
+      expect(theme.colorScheme.onSurface, Color(tokens.onSurface));
+      expect(theme.colorScheme.error, Color(tokens.error));
+      expect(theme.textTheme.bodyMedium!.fontSize, TextTokens.bodyMedium.size);
+    }
   });
 
   final allStates = <ProposalStatus>[

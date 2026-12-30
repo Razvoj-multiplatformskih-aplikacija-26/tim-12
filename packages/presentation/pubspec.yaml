@@ -1,5 +1,5 @@
 name: radioroom_presentation
-description: "RadioRoom prikaz bez Flutter-a: poruke na srpskom i format vremena, zajednicki za Flutter aplikacije i javni veb. Cist Dart paket."
+description: "RadioRoom prikaz bez Flutter-a: poruke na srpskom, format vremena, boje i tipografija, zajednicki za Flutter aplikacije i javni veb. Cist Dart paket."
 version: 0.1.0
 
 # Privatan paket: nikad se ne objavljuje na pub.dev.
