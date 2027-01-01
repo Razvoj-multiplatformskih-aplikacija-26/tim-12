@@ -178,6 +178,14 @@ final class DriftOfflineStore implements OfflineStore {
     await _db.delete(_db.cachedSnapshots).go();
   });
 
+  @override
+  Future<void> clearUserData(UserId userId) => _db.transaction(() async {
+    await clearSessionData();
+    await (_db.delete(
+      _db.outbox,
+    )..where((t) => t.userId.equals(userId.value))).go();
+  });
+
   // --- prevod red <-> port ---------------------------------------------------
 
   Room _roomFromJson(String json) =>

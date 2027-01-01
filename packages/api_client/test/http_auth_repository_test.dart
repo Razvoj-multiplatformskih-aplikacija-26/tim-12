@@ -58,6 +58,26 @@ void main() {
       expect(session.expiresAt, DateTime.utc(2026, 11, 22));
     });
 
+    test('brisanje naloga salje DELETE /auth/me sa prijavom', () async {
+      late http.Request seen;
+      final repository = HttpAuthRepository(
+        ApiClient(
+          baseUrl: 'http://test',
+          tokenProvider: () async => 'tok123',
+          client: MockClient((request) async {
+            seen = request;
+            return http.Response('', 204);
+          }),
+        ),
+      );
+
+      await repository.deleteAccount();
+
+      expect(seen.method, 'DELETE');
+      expect(seen.url.path, '/auth/me');
+      expect(seen.headers['Authorization'], 'Bearer tok123');
+    });
+
     test('pogresni kredencijali postaju ServerRejected', () async {
       final repository = HttpAuthRepository(
         _api(http.Response(jsonEncode({'code': 'invalid_credentials'}), 401)),

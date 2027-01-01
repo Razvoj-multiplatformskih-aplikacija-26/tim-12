@@ -168,4 +168,14 @@ final class FakeOfflineStore implements OfflineStore {
     _roomsCtrl.add(_rooms);
     // Red namerno netaknut (port, stavka 4).
   }
+
+  @override
+  Future<void> clearUserData(UserId userId) async {
+    await clearSessionData();
+    _outbox = [
+      for (final op in _outbox)
+        if (op.userId != userId) op,
+    ];
+    _emitOutbox(userId);
+  }
 }

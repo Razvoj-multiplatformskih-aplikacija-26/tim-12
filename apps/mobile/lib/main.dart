@@ -23,6 +23,7 @@ import 'package:go_router/go_router.dart';
 import 'package:media_volume/media_volume.dart';
 import 'package:radioroom_api_client/radioroom_api_client.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
+import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import 'auth/secure_token_store.dart';
@@ -153,7 +154,12 @@ class RadioRoomApp extends StatelessWidget {
         // tokena (Initial -> Unauthenticated) kes ne dira.
         listenWhen: (prev, curr) =>
             prev is Authenticated && curr is! Authenticated,
-        listener: (_, _) => unawaited(_clearSessionCache(store)),
+        listener: (_, state) => unawaited(
+          _clearLocalData(store, switch (state) {
+            Unauthenticated(:final deletedUser) => deletedUser,
+            _ => null,
+          }),
+        ),
         child: child,
       );
     }
@@ -161,11 +167,16 @@ class RadioRoomApp extends StatelessWidget {
   }
 }
 
-/// Brisanje kesa na odjavi: najbolji napor (greska upisa ne sme da
-/// ostavi korisnika na ekranu prijave).
-Future<void> _clearSessionCache(OfflineStore store) async {
+/// Brisanje kesa na odjavi, a posle brisanja naloga ([deletedUser]) i reda
+/// operacija: najbolji napor (greska upisa ne sme da ostavi korisnika na
+/// ekranu prijave).
+Future<void> _clearLocalData(OfflineStore store, UserId? deletedUser) async {
   try {
-    await store.clearSessionData();
+    if (deletedUser == null) {
+      await store.clearSessionData();
+    } else {
+      await store.clearUserData(deletedUser);
+    }
   } on Exception {
     // Namerno progutano.
   }

@@ -240,6 +240,21 @@ void main() {
     expect((await upgraded.readRooms())?.refreshedAt, _now);
   });
 
+  test('clearUserData brise kes i red obrisanog naloga, tudji red ostaje',
+      () async {
+    await store.saveRooms([_room('r1', 'A')], _now);
+    await store.saveRoomSnapshot(_snapshot(), _now);
+    await store.enqueue(_op('k1', const UserId('u1')));
+    await store.enqueue(_op('k2', const UserId('u2')));
+
+    await store.clearUserData(const UserId('u1'));
+
+    expect(await store.watchRooms().first, isEmpty);
+    expect(await store.readRoom(const RoomId('r1')), isNull);
+    expect(await store.outboxForUser(const UserId('u1')), isEmpty);
+    expect(await store.outboxForUser(const UserId('u2')), hasLength(1));
+  });
+
   group('odjava', () {
     test('clearSessionData brise kes, red ostavlja netaknut', () async {
       await store.saveRooms([_room('r1', 'A')], _now);

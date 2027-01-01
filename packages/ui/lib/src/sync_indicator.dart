@@ -40,10 +40,15 @@ class SyncIndicator extends StatelessWidget {
             color: stale ? scheme.error : scheme.onSurfaceVariant,
           ),
           const SizedBox(width: 4),
-          Text(
-            text,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: stale ? scheme.error : scheme.onSurfaceVariant,
+          // Skracuje se kad nema mesta; ceo tekst nosi `Semantics`.
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: stale ? scheme.error : scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
