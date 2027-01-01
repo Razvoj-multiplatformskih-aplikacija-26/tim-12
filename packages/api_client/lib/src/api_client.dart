@@ -89,6 +89,14 @@ final class ApiClient {
     );
   }
 
+  /// `DELETE /auth/me`: trajno brise nalog iz vazece prijave (204).
+  Future<void> deleteAccount() async {
+    await _send(
+      (headers) => _client.delete(_uri('/auth/me'), headers: headers),
+      '/auth/me',
+    );
+  }
+
   /// GET sa JSON telom; baca `ServerRejected` ili genericki `Exception`.
   Future<Map<String, Object?>> getJson(String path) async => _asMap(
     await _send(

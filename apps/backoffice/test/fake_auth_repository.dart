@@ -67,6 +67,10 @@ final class FakeAuthRepository implements AuthRepository {
   Future<void> logout() async {
     logoutCalls++;
   }
+
+  /// Backoffice nema brisanje naloga: moderatorski nalog je sluzbeni.
+  @override
+  Future<void> deleteAccount() => throw UnimplementedError();
 }
 
 /// Token u memoriji umesto bezbednog skladista (bez platformskog kanala).

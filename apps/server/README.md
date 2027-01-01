@@ -38,6 +38,7 @@ Lozinka za sve naloge: `demo1234`
 | `nikola` | slušalac | mobilna | |
 | `sara` | slušalac | mobilna | |
 | `spamer` | slušalac | mobilna | blokiran nalog |
+| `brisanje` | slušalac | mobilna | za proveru brisanja naloga |
 | `luka` | host | mobilna | host soba r1 i r3 |
 | `mila` | host | mobilna | host soba r2 i r4 |
 | `moderator` | moderator | backoffice | sme i u mobilnu (vidi sobu kao slušalac) |
@@ -52,6 +53,7 @@ Bez prijave rade samo `GET /health` i `POST /auth/login`; svaka druga ruta traž
 | --- | --- |
 | `POST /auth/login` | telo `{"username", "password", "app"}`, `app` je `mobile` (podrazumevano) ili `backoffice` → `200 {"token", "expiresAt", "user": {"id", "displayName", "role"}}` |
 | `POST /auth/logout` | briše prijavu iz koje je poziv stigao → `204` |
+| `DELETE /auth/me` | slušalac ili host briše **svoj** nalog → `204` (vidi „Brisanje naloga“); moderator → `403 action_not_allowed` |
 | `GET /auth/me` | korisnik iz prijave → `200 {"id", "displayName", "role"}` (klijent posle ponovnog pokretanja po ovome zna da li sačuvana prijava još važi) |
 
 Prijava važi `SESSION_TTL_MINUTES` minuta (u `.env`, razvojno 60). Ko može u koju aplikaciju odlučuju domenska pravila `checkCanUseMobile` i `checkCanUseBackoffice`.
@@ -76,6 +78,29 @@ TOKEN=$(curl -s -X POST localhost:8080/auth/login \
 curl -s localhost:8080/auth/me -H "authorization: Bearer $TOKEN"
 curl -s -X POST localhost:8080/auth/logout -H "authorization: Bearer $TOKEN"
 ```
+
+## Brisanje naloga
+
+`DELETE /auth/me` u jednoj transakciji (`lib/src/auth/account_deletion.dart`):
+
+| Podatak | Šta biva |
+| --- | --- |
+| korisničko ime, prikazno ime, heš lozinke | briše se |
+| sve prijave (tokeni) i sačuvani odgovori idempotencije | brišu se |
+| pesme u glasanju i završene, glasovi | ostaju, prevezani na nov bezimeni red, pa se ishodi rundi ne menjaju |
+| pesme koje još čekaju rundu | uklanjaju se (`removed`) |
+| sobe čiji je host | zatvaraju se (`closed`), i dalje čitljive |
+
+Stari token dobija `401 unauthenticated`, a prijava `401 invalid_credentials`. To ne košta ništa dodatno po zahtevu: prijava se ionako traži u bazi pri svakom pozivu. Zahtev koji je u toku dok se nalog briše dobija isti odgovor.
+
+Nalog `brisanje` se posle provere ponovo pravi jednom komandom, bez diranja ostalih podataka (server mora da radi):
+
+```sh
+docker compose exec server /app/server nalog-za-brisanje
+# van Docker-a, iz apps/server: dart run bin/server.dart nalog-za-brisanje
+```
+
+**Rokovi čuvanja.** Pri pokretanju i na svaki sat server briše prijave istekle pre više od 7 dana i ključeve idempotencije starije od 24 sata (`lib/src/db/purge.dart`). Istekla prijava se čuva tih 7 dana da bi korisnik koji se vrati dobio `session_expired`.
 
 ## Sobe i glasanje
 

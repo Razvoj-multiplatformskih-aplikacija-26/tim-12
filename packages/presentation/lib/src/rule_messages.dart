@@ -100,4 +100,5 @@ String _actionText(UserAction action) => switch (action) {
   UserAction.removeProposal => 'uklanja predloge',
   UserAction.closeRoom => 'zatvara sobe',
   UserAction.blockUser => 'blokira naloge',
+  UserAction.deleteAccount => 'briše svoj nalog',
 };

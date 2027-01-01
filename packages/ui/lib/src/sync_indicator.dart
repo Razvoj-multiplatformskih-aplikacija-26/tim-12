@@ -31,6 +31,8 @@ class SyncIndicator extends StatelessWidget {
         : (refreshedAt == null ? 'Povezano' : 'Osveženo u $_time');
     return Semantics(
       label: text,
+      // Isti tekst je i na ekranu: bez ovoga bi ga citac procitao dva puta.
+      excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -40,10 +42,15 @@ class SyncIndicator extends StatelessWidget {
             color: stale ? scheme.error : scheme.onSurfaceVariant,
           ),
           const SizedBox(width: 4),
-          Text(
-            text,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: stale ? scheme.error : scheme.onSurfaceVariant,
+          // Skracuje se kad nema mesta; ceo tekst nosi `Semantics`.
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: stale ? scheme.error : scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],

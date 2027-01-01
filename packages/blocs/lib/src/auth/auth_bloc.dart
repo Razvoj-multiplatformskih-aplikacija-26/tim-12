@@ -1,4 +1,5 @@
-// Bloc prijave: prijava, obnova sacuvane sesije, odjava i istek sesije.
+// Bloc prijave: prijava, obnova sacuvane sesije, odjava, istek sesije i
+// brisanje naloga.
 //
 // Klijent nikad ne salje `userId` kao identitet: token putuje u
 // `Authorization` zaglavlju (cita ga server iz svoje prijave), a Bloc pamti
@@ -37,6 +38,7 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
           emit: emit,
         ),
         LogoutRequested() => _onLogout(emit),
+        AccountDeletionRequested() => _onAccountDeletion(emit),
         SessionRestored() => _onRestored(emit),
         SessionExpired() => _onExpired(emit),
       },
@@ -132,7 +134,29 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(const Unauthenticated());
   }
 
+  Future<void> _onAccountDeletion(Emitter<AuthState> emit) async {
+    final current = state;
+    if (current is! Authenticated) return;
+    final user = current.user;
+    emit(Authenticated(user, deletion: const AccountDeletionInProgress()));
+    try {
+      await _repository.deleteAccount();
+    } on ServerRejected catch (rejected) {
+      emit(Authenticated(user, deletion: AccountDeletionFailed(rejected.error)));
+      return;
+    } on Exception {
+      emit(Authenticated(user, deletion: const AccountDeletionFailed()));
+      return;
+    }
+    await _tokenStore.deleteToken().catchError((Object _) {});
+    await _userStore?.deleteUser().catchError((Object _) {});
+    emit(Unauthenticated(deletedUser: user.id));
+  }
+
   Future<void> _onExpired(Emitter<AuthState> emit) async {
+    // Zahtev koji je bio u toku dok se nalog brisao dobija 401: to nije
+    // istek, pa ne sme da zameni potvrdu brisanja.
+    if (state case Unauthenticated(deletedUser: _?)) return;
     // Server je odbacio token usred rada (401 sa data rute): sacuvana
     // prijava se brise, cuvar ruta vraca ekran na prijavu, a ekran prijave
     // kaze da je istekla.

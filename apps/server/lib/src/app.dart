@@ -35,7 +35,12 @@ RelicApp buildApp({
   final routes = RelicApp()
     ..use('/', requireSession(sessions))
     ..get('/health', _health);
-  AuthRoutes(db: db, sessions: sessions, hasher: hasher).mount(routes);
+  AuthRoutes(
+    db: db,
+    sessions: sessions,
+    hasher: hasher,
+    clock: clock,
+  ).mount(routes);
   CatalogRoutes(catalog: catalog, timeout: catalogTimeout).mount(routes);
   RoomRoutes(db: db, roundLength: roundLength, clock: clock).mount(routes);
 

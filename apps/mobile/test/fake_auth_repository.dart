@@ -68,6 +68,17 @@ final class FakeAuthRepository implements AuthRepository {
   Future<void> logout() async {
     logoutCalls++;
   }
+
+  int deleteCalls = 0;
+
+  /// Greska sledecih brisanja (npr. bez mreze), ili `null` za uspeh.
+  Exception? deleteError;
+
+  @override
+  Future<void> deleteAccount() async {
+    deleteCalls++;
+    if (deleteError case final error?) throw error;
+  }
 }
 
 /// Token u memoriji umesto bezbednog skladista (bez platformskog kanala).

@@ -91,6 +91,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
+                      Unauthenticated(deletedUser: _?) => const Padding(
+                        padding: EdgeInsets.only(bottom: 16),
+                        child: Text('Tvoj nalog je obrisan.'),
+                      ),
                       _ => const SizedBox.shrink(),
                     },
                   ),

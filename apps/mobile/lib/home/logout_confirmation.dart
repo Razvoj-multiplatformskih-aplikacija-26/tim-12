@@ -9,7 +9,7 @@ import 'package:radioroom_blocs/radioroom_blocs.dart';
 
 Future<void> confirmLogout(BuildContext context, OfflineStore? store) async {
   final auth = context.read<AuthBloc>();
-  final unsent = await _unsentCount(auth.state, store);
+  final unsent = await unsentCount(auth.state, store);
   if (unsent > 0) {
     if (!context.mounted) return;
     final confirmed = await showDialog<bool>(
@@ -38,7 +38,8 @@ Future<void> confirmLogout(BuildContext context, OfflineStore? store) async {
   auth.add(const LogoutRequested());
 }
 
-Future<int> _unsentCount(AuthState state, OfflineStore? store) async {
+/// Koliko izmena prijavljenog korisnika jos ceka slanje.
+Future<int> unsentCount(AuthState state, OfflineStore? store) async {
   if (store == null || state is! Authenticated) return 0;
   try {
     final outbox = await store.outboxForUser(state.user.id);
