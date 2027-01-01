@@ -103,6 +103,24 @@ Future<bool> seedIfEmpty(
       );
     }
 
+    for (final (i, (room, title, artist, by, hoursAgo)) in _history.indexed) {
+      final playedAt = now.subtract(Duration(hours: hoursAgo));
+      await insert(
+        'INSERT INTO proposals (id, room_id, title, artist, proposed_by, '
+        "proposed_at, status, played_at) VALUES (@id, @room, @title, @artist, "
+        "@by, @at, 'played', @played)",
+        {
+          'id': 'i${i + 1}',
+          'room': room,
+          'title': title,
+          'artist': artist,
+          'by': by,
+          'at': playedAt.subtract(const Duration(minutes: 20)),
+          'played': playedAt,
+        },
+      );
+    }
+
     for (final (id, round, proposal, voter) in _votes) {
       await insert(
         'INSERT INTO votes (id, round_id, proposal_id, voter_id, cast_at) '
@@ -328,6 +346,31 @@ const _proposals = [
     minutesAgo: 90,
     playedMinutesAgo: 62,
   ),
+];
+
+// Ranije pustene pesme za top listu (KT4): u sobi r1 svaki period ima drugu
+// vodecu pesmu. Sve su starije od sat vremena, da ne menjaju pravilo „nije
+// pustena u poslednjih sat“.
+// (soba, naslov, izvodjac, predlagac, pustena pre sati)
+const _history = [
+  // Poslednja 24 sata: vodi „Blinding Lights“.
+  ('r1', 'Blinding Lights', 'The Weeknd', 'u5', 5),
+  ('r1', 'Blinding Lights', 'The Weeknd', 'u2', 9),
+  ('r1', 'Levitating', 'Dua Lipa', 'u4', 7),
+  // Poslednjih 7 dana: vodi „Fuego“.
+  ('r1', 'Fuego', 'Eleni Foureira', 'u2', 2 * 24),
+  ('r1', 'Fuego', 'Eleni Foureira', 'u3', 3 * 24),
+  ('r1', 'Fuego', 'Eleni Foureira', 'u2', 5 * 24),
+  ('r1', 'Take On Me', 'a-ha', 'u3', 4 * 24),
+  // Od pocetka: vodi „Seven Nation Army“.
+  ('r1', 'Seven Nation Army', 'The White Stripes', 'u2', 10 * 24),
+  ('r1', 'Seven Nation Army', 'The White Stripes', 'u5', 14 * 24),
+  ('r1', 'Seven Nation Army', 'The White Stripes', 'u2', 21 * 24),
+  ('r1', 'Seven Nation Army', 'The White Stripes', 'u4', 28 * 24),
+  ('r1', 'Take On Me', 'a-ha', 'u3', 17 * 24),
+  ('r3', 'Mesečina', 'Goran Bregović', 'u1', 6 * 24),
+  ('r3', 'Đurđevdan', 'Bijelo Dugme', 'u1', 13 * 24),
+  ('r4', 'Đurđevdan', 'Bijelo Dugme', 'u3', 6 * 24),
 ];
 
 // (id, runda, predlog, glasac)

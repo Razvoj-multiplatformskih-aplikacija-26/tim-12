@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:radioroom_api_client/radioroom_api_client.dart';
 import 'package:radioroom_blocs/radioroom_blocs.dart';
 import 'package:radioroom_contract/radioroom_contract.dart';
+import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -170,6 +171,61 @@ void main() {
       expect(error.code, ErrorCodes.sessionExpired);
     });
   });
+
+  group('javni sadrzaj', () {
+    test('spisak soba ide bez prijave', () async {
+      final (api, seen) = _publicApi({
+        'rooms': [
+          {'id': 'r1', 'name': 'Petak', 'status': 'open'},
+        ],
+      });
+      expect((await api.publicRooms()).single.name, 'Petak');
+      expect(seen.single.url.path, '/public/rooms');
+      expect(seen.single.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('ID sobe iz adrese stranice ne moze da promeni putanju', () async {
+      final (api, seen) = _publicApi({
+        'room': {'id': 'r1', 'name': 'Petak', 'status': 'closed'},
+        'voting': <Object?>[],
+        'upNext': <Object?>[],
+        'recentlyPlayed': <Object?>[],
+      });
+      await api.publicRoom('a/b?c');
+      expect(seen.single.url.toString(), 'http://test/public/rooms/a%2Fb%3Fc');
+    });
+
+    test('top lista salje period i vraca domenske pesme', () async {
+      final (api, seen) = _publicApi({
+        'songs': [
+          {
+            'song': {'title': 'Fuego', 'artist': 'Eleni'},
+            'plays': 3,
+            'lastPlayedAt': '2027-01-02T20:00:00.000Z',
+          },
+        ],
+      });
+      final songs = await api.topSongs(const RoomId('r1'), TopSongsPeriod.week);
+      expect(seen.single.url.path, '/public/rooms/r1/top-songs');
+      expect(seen.single.url.queryParameters, {'period': 'week'});
+      expect(songs.single.plays, 3);
+    });
+  });
+}
+
+/// Javni klijent (bez prijave) koji pamti trazenu adresu.
+(ApiClient, List<http.Request>) _publicApi(Map<String, Object?> json) {
+  final seen = <http.Request>[];
+  return (
+    ApiClient(
+      baseUrl: 'http://test',
+      client: MockClient((request) async {
+        seen.add(request);
+        return http.Response(jsonEncode(json), 200);
+      }),
+    ),
+    seen,
+  );
 }
 
 /// Klijent sa jednim spremljenim odgovorom za svaki poziv.

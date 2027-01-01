@@ -7,4 +7,5 @@ library;
 
 export 'src/codes.dart';
 export 'src/models.dart';
+export 'src/public_models.dart';
 export 'src/rule_errors.dart';
