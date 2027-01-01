@@ -99,6 +99,6 @@ void main() {
     if (db == null) return;
 
     expect(await seedIfEmpty(db, hasher: hasher, now: now), isFalse);
-    expect((await rows(db, 'SELECT count(*) FROM users')).single.single, 9);
+    expect((await rows(db, 'SELECT count(*) FROM users')).single.single, 10);
   });
 }

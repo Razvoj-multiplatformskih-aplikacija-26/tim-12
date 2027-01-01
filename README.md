@@ -121,10 +121,35 @@ Lozinka za sve naloge: `demo1234` (u bazi su samo bcrypt heševi). Prijava prež
 | --- | --- | --- |
 | ana, marko, jelena, nikola, sara | slušalac | mobilna |
 | spamer | slušalac, blokiran (odbija ga i prijava) | — |
+| brisanje | slušalac, za proveru brisanja naloga | mobilna |
 | luka, mila | host | mobilna |
 | moderator | moderator | backoffice (slušaoca odbija rečima) i mobilna (uklanjanje predloga) |
 
 Sobe iz demo podataka: `r1` „Petak u Studentskom" (puna, sva stanja predloga), `r2` „Prazna soba" (prazan prikaz), plus pauzirana i zatvorena soba za backoffice tok.
+
+## Brisanje naloga (KT4)
+
+Slušalac i host brišu svoj nalog u mobilnoj aplikaciji: početna → ikonica naloga → „Obriši nalog“ → potvrda. Šta se briše, a šta ostaje bez ličnih podataka, piše u [README-u servera](apps/server/README.md#brisanje-naloga). Moderatorski nalog je službeni i ne briše se iz aplikacije.
+
+Redosled provere (server je podignut sa `docker compose up --build`):
+
+```sh
+API=localhost:8080; J='content-type: application/json'
+LOGIN='{"username":"brisanje","password":"demo1234"}'
+# 1. token izdat pre brisanja; GET /auth/me vraća 200
+TOKEN=$(curl -s -X POST $API/auth/login -H "$J" -d "$LOGIN" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -s -w ' %{http_code}\n' $API/auth/me -H "authorization: Bearer $TOKEN"
+```
+
+2. U aplikaciji se prijavi kao `brisanje` / `demo1234` i obriši nalog. Ekran prijave kaže „Tvoj nalog je obrisan.“
+
+```sh
+# 3. stari token: 401 unauthenticated; nova prijava: 401 invalid_credentials
+curl -s -w ' %{http_code}\n' $API/auth/me -H "authorization: Bearer $TOKEN"
+curl -s -w ' %{http_code}\n' -X POST $API/auth/login -H "$J" -d "$LOGIN"
+# 4. nalog se ponovo pravi, pa provera može ispočetka
+docker compose exec server /app/server nalog-za-brisanje
+```
 
 ## Pravila i ko ih čuva (KT2)
 

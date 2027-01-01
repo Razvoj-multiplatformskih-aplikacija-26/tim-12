@@ -31,6 +31,8 @@ class SyncIndicator extends StatelessWidget {
         : (refreshedAt == null ? 'Povezano' : 'Osveženo u $_time');
     return Semantics(
       label: text,
+      // Isti tekst je i na ekranu: bez ovoga bi ga citac procitao dva puta.
+      excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

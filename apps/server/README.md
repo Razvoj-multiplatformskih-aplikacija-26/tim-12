@@ -38,6 +38,7 @@ Lozinka za sve naloge: `demo1234`
 | `nikola` | slušalac | mobilna | |
 | `sara` | slušalac | mobilna | |
 | `spamer` | slušalac | mobilna | blokiran nalog |
+| `brisanje` | slušalac | mobilna | za proveru brisanja naloga |
 | `luka` | host | mobilna | host soba r1 i r3 |
 | `mila` | host | mobilna | host soba r2 i r4 |
 | `moderator` | moderator | backoffice | sme i u mobilnu (vidi sobu kao slušalac) |
@@ -91,6 +92,13 @@ curl -s -X POST localhost:8080/auth/logout -H "authorization: Bearer $TOKEN"
 | sobe čiji je host | zatvaraju se (`closed`), i dalje čitljive |
 
 Stari token dobija `401 unauthenticated`, a prijava `401 invalid_credentials`. To ne košta ništa dodatno po zahtevu: prijava se ionako traži u bazi pri svakom pozivu. Zahtev koji je u toku dok se nalog briše dobija isti odgovor.
+
+Nalog `brisanje` se posle provere ponovo pravi jednom komandom, bez diranja ostalih podataka (server mora da radi):
+
+```sh
+docker compose exec server /app/server nalog-za-brisanje
+# van Docker-a, iz apps/server: dart run bin/server.dart nalog-za-brisanje
+```
 
 **Rokovi čuvanja.** Pri pokretanju i na svaki sat server briše prijave istekle pre više od 7 dana i ključeve idempotencije starije od 24 sata (`lib/src/db/purge.dart`). Istekla prijava se čuva tih 7 dana da bi korisnik koji se vrati dobio `session_expired`.
 

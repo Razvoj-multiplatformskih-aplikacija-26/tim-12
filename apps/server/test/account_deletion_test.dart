@@ -168,6 +168,22 @@ void main() {
       await server.login('ana');
     });
 
+    test('demo nalog: obrisan, pa jednom komandom ponovo napravljen', () async {
+      final server = await startTestServer();
+      if (server == null) return;
+      const hasher = PasswordHasher(cost: 4);
+      final old = await server.login(deletionDemoUsername);
+      expect(await recreateDeletionDemo(server.db, hasher: hasher), isFalse);
+
+      await server.delete('/auth/me', token: old);
+      expect(await recreateDeletionDemo(server.db, hasher: hasher), isTrue);
+
+      final token = await server.login(deletionDemoUsername);
+      expect((await server.get('/auth/me', token: token)).statusCode, 200);
+      // Nov nalog ne ozivljava prijavu obrisanog.
+      expect((await server.get('/auth/me', token: old)).statusCode, 401);
+    });
+
     test('istovremeni predlozi, sobe, prijave i dva naloga: bez greske '
         'servera i bez tragova', () async {
       final server = await startTestServer();
