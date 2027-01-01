@@ -217,4 +217,9 @@ abstract interface class OfflineStore {
   /// red operacija NE dira — neposlane operacije ostaju za svog korisnika
   /// i ne salju se u ime onog ko se sledeci put prijavi.
   Future<void> clearSessionData();
+
+  /// Brisanje naloga (KT4): kes kao na odjavi, ali i ceo red korisnika
+  /// [userId], i odbijene operacije — vlasnika vise nema, pa nema ko da ih
+  /// posalje. Tudji redovi na istom uredjaju ostaju.
+  Future<void> clearUserData(UserId userId);
 }

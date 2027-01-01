@@ -36,6 +36,11 @@ final class LogoutRequested extends AuthEvent {
   const LogoutRequested();
 }
 
+/// Trajno brisanje naloga; ekran ga salje tek posle potvrde korisnika.
+final class AccountDeletionRequested extends AuthEvent {
+  const AccountDeletionRequested();
+}
+
 /// Obnova sacuvane sesije pri pokretanju (`GET /auth/me` sacuvanim tokenom).
 final class SessionRestored extends AuthEvent {
   const SessionRestored();

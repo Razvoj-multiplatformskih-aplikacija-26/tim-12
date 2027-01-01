@@ -25,4 +25,8 @@ abstract interface class AuthRepository {
 
   /// Odjava: brise prijavu na serveru (`POST /auth/logout`, best-effort).
   Future<void> logout();
+
+  /// Trajno brisanje naloga iz vazece prijave (`DELETE /auth/me`). Za
+  /// razliku od odjave, neuspeh se ne guta: nalog tada i dalje postoji.
+  Future<void> deleteAccount();
 }

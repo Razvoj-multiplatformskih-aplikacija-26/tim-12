@@ -17,9 +17,12 @@ Map<String, String> get _env => {
 };
 
 final class TestServer {
-  TestServer._(this.base);
+  TestServer._(this.base, this.db);
 
   final Uri base;
+
+  /// Baza servera, za proveru onoga sto API ne pokazuje.
+  final Pool<void> db;
 
   Future<http.Response> get(String path, {String? token}) =>
       http.get(base.resolve(path), headers: _headers(token));
@@ -34,6 +37,9 @@ final class TestServer {
     headers: {..._headers(token), ...headers},
     body: body == null ? null : jsonEncode(body),
   );
+
+  Future<http.Response> delete(String path, {String? token}) =>
+      http.delete(base.resolve(path), headers: _headers(token));
 
   /// Prijava demo nalogom; vraca token.
   Future<String> login(String username, {String app = 'mobile'}) async {
@@ -113,5 +119,5 @@ Future<TestServer?> startTestServer({
     await admin.execute('DROP SCHEMA $schema CASCADE');
     await admin.close();
   });
-  return TestServer._(Uri.parse('http://localhost:${server.port}'));
+  return TestServer._(Uri.parse('http://localhost:${server.port}'), pool);
 }

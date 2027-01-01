@@ -38,4 +38,7 @@ final class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() => _api.logout();
+
+  @override
+  Future<void> deleteAccount() => _api.deleteAccount();
 }

@@ -18,6 +18,13 @@ void main() {
     expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
   });
 
+  testWidgets('citac ekrana cuje tekst jednom', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_host(const SyncIndicator(refreshedAt: null)));
+    expect(find.bySemanticsLabel('Povezano'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('zastarelo: razlog i vreme poslednjih podataka', (tester) async {
     await tester.pumpWidget(
       _host(

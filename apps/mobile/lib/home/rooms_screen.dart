@@ -14,6 +14,7 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_ui/radioroom_ui.dart';
 
 import '../shared/sync_failure_text.dart';
+import 'account_deletion.dart';
 import 'logout_confirmation.dart';
 
 class RoomsScreen extends StatelessWidget {
@@ -53,32 +54,34 @@ class RoomsScreen extends StatelessWidget {
           length: 2,
           child: Scaffold(
             appBar: AppBar(
-              title: const Text('RadioRoom'),
-              actions: [
-                // Stanje veze (KT3): lista soba moze biti iz kesa.
-                BlocSelector<RoomsBloc, RoomsState, SyncStatus?>(
-                  selector: (state) => switch (state) {
-                    RoomsLoaded(:final sync) => sync,
-                    _ => null,
-                  },
-                  builder: (_, sync) => sync == null
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Center(
-                            child: SyncIndicator(
-                              refreshedAt: sync.refreshedAt,
-                              failureText: syncFailureText(sync),
-                            ),
+              // Stanje veze (KT3) stoji ispod naslova: pored dugmadi za njega
+              // na uzem telefonu nema mesta.
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('RadioRoom'),
+                  BlocSelector<RoomsBloc, RoomsState, SyncStatus?>(
+                    selector: (state) => switch (state) {
+                      RoomsLoaded(:final sync) => sync,
+                      _ => null,
+                    },
+                    builder: (_, sync) => sync == null
+                        ? const SizedBox.shrink()
+                        : SyncIndicator(
+                            refreshedAt: sync.refreshedAt,
+                            failureText: syncFailureText(sync),
                           ),
-                        ),
-                ),
+                  ),
+                ],
+              ),
+              actions: [
                 // Odjava: brise token i vraca na prijavu (cuvar ruta).
                 IconButton(
                   tooltip: 'Odjavi se',
                   icon: const Icon(Icons.logout),
                   onPressed: () => confirmLogout(context, offlineStore),
                 ),
+                AccountMenu(offlineStore: offlineStore),
               ],
               bottom: const TabBar(
                 tabs: [

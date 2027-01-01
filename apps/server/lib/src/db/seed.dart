@@ -8,15 +8,19 @@
 //
 // Demo nalozi (lozinka za sve: [demoPassword]) — spisak ide i u README:
 //   slusaoci: ana (u1), marko (u2), jelena (u3), nikola (u4), sara (u5),
-//             spamer (u6, blokiran)
+//             spamer (u6, blokiran), brisanje (u7, za proveru brisanja)
 //   hostovi:  luka (h1), mila (h2)
 //   moderator: moderator (m1)
 import 'package:postgres/postgres.dart';
 
 import '../auth/passwords.dart';
+import '../rooms/round_closing.dart' show newId;
 
 /// Zajednicka lozinka demo naloga (samo razvojni podaci).
 const demoPassword = 'demo1234';
+
+/// Nalog za proveru brisanja naloga (KT4); nema pesama ni glasova.
+const deletionDemoUsername = 'brisanje';
 
 /// Upisuje pocetne podatke ako u bazi nema nijednog korisnika. Vraca da li
 /// je upisivao. Sve ide u jednoj transakciji: ili ceo skup, ili nista.
@@ -116,6 +120,28 @@ Future<bool> seedIfEmpty(
   return true;
 }
 
+/// Ponovo pravi [deletionDemoUsername] posle brisanja, bez diranja ostalih
+/// podataka. Vraca `false` kad nalog vec postoji. ID je svaki put nov: nalog
+/// nema nikakvu vezu sa onim koji je obrisan.
+Future<bool> recreateDeletionDemo(
+  SessionExecutor db, {
+  required PasswordHasher hasher,
+}) => db.run((session) async {
+  final inserted = await session.execute(
+    Sql.named(
+      'INSERT INTO users (id, username, display_name, password_hash, role) '
+      "VALUES (@id, @username, 'Nalog za brisanje', @hash, 'listener') "
+      'ON CONFLICT (username) DO NOTHING',
+    ),
+    parameters: {
+      'id': newId(),
+      'username': deletionDemoUsername,
+      'hash': hasher.hash(demoPassword),
+    },
+  );
+  return inserted.affectedRows == 1;
+});
+
 // (id, korisnicko ime, prikazno ime, uloga, blokiran)
 const _users = [
   ('u1', 'ana', 'Ana', 'listener', false),
@@ -124,6 +150,7 @@ const _users = [
   ('u4', 'nikola', 'Nikola', 'listener', false),
   ('u5', 'sara', 'Sara', 'listener', false),
   ('u6', 'spamer', 'Spamer', 'listener', true),
+  ('u7', deletionDemoUsername, 'Nalog za brisanje', 'listener', false),
   ('h1', 'luka', 'DJ Luka', 'host', false),
   ('h2', 'mila', 'DJ Mila', 'host', false),
   ('m1', 'moderator', 'Moderator', 'moderator', false),

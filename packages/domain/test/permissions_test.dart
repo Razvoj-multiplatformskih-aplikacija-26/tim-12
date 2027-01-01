@@ -37,6 +37,7 @@ void main() {
       UserAction.removeProposal: {Role.moderator},
       UserAction.closeRoom: {Role.moderator},
       UserAction.blockUser: {Role.moderator},
+      UserAction.deleteAccount: {Role.listener, Role.host},
     };
 
     for (final action in UserAction.values) {

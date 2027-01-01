@@ -316,4 +316,67 @@ void main() {
       expect(const Unauthenticated(expired: true), isNot(const Unauthenticated()));
     });
   });
+
+  group('brisanje naloga', () {
+    const inProgress = Authenticated(
+      _user,
+      deletion: AccountDeletionInProgress(),
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'uspeh brise sacuvanu prijavu i kaze koji je nalog obrisan',
+      build: build,
+      seed: () => const Authenticated(_user),
+      setUp: () => when(
+        () => repository.deleteAccount(),
+      ).thenAnswer((_) async {}),
+      act: (bloc) => bloc.add(const AccountDeletionRequested()),
+      expect: () => [
+        inProgress,
+        const Unauthenticated(deletedUser: UserId('u1')),
+      ],
+      verify: (_) {
+        verify(() => store.deleteToken()).called(1);
+        verify(() => userStore.deleteUser()).called(1);
+      },
+    );
+
+    for (final (name, error, reason) in [
+      ('bez mreze', Exception('mreza'), null),
+      (
+        'server odbije',
+        _rejected(ErrorCodes.actionNotAllowed),
+        const ApiError(code: ErrorCodes.actionNotAllowed),
+      ),
+    ]) {
+      blocTest<AuthBloc, AuthState>(
+        '$name: korisnik ostaje prijavljen i vidi razlog',
+        build: build,
+        seed: () => const Authenticated(_user),
+        setUp: () => when(() => repository.deleteAccount()).thenThrow(error),
+        act: (bloc) => bloc.add(const AccountDeletionRequested()),
+        expect: () => [
+          inProgress,
+          Authenticated(_user, deletion: AccountDeletionFailed(reason)),
+        ],
+        verify: (_) => verifyNever(() => store.deleteToken()),
+      );
+    }
+
+    blocTest<AuthBloc, AuthState>(
+      'zakasneli 401 posle brisanja ne postaje istekla sesija',
+      build: build,
+      seed: () => const Unauthenticated(deletedUser: UserId('u1')),
+      act: (bloc) => bloc.add(const SessionExpired()),
+      expect: () => const <AuthState>[],
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'bez prijave se ne salje nista',
+      build: build,
+      act: (bloc) => bloc.add(const AccountDeletionRequested()),
+      expect: () => const <AuthState>[],
+      verify: (_) => verifyNever(() => repository.deleteAccount()),
+    );
+  });
 }
