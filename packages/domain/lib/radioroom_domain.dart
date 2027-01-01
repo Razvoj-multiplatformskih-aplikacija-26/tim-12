@@ -15,6 +15,7 @@ export 'src/rules/conflict.dart';
 export 'src/rules/permissions.dart';
 export 'src/rules/proposal_rules.dart';
 export 'src/rules/round_resolution.dart';
+export 'src/rules/top_songs.dart';
 export 'src/models/song.dart';
 export 'src/models/user.dart';
 export 'src/models/vote.dart';

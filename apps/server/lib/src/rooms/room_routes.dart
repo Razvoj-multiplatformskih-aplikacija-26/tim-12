@@ -1,7 +1,7 @@
 // Sobe: citanje (`GET /rooms`, `GET /rooms/:id`), predlaganje i glasanje,
 // akcije moderatora (zatvaranje sobe, uklanjanje predloga), povlacenje
-// svog predloga, pustanje pobednika (host) i nova soba. Sve traze prijavu, kao svaka ruta van
-// `publicPaths`.
+// svog predloga, pustanje pobednika (host) i nova soba. Sve traze prijavu,
+// kao svaka ruta van `isPublicPath`; javni sadrzaj je u `public_routes.dart`.
 //
 // Akcije su posebne rute (`…/remove`, `…/close`), a ne `PATCH {status}`:
 // pravilo je prelaz, ne polje — klijent ne bira ciljno stanje.
@@ -333,20 +333,14 @@ final class RoomRoutes {
   ) {
     final roomId = RoomId(request.rawPathParameters[#id]!);
     return db.runTx((tx) async {
-      if (await lockRoom(tx, roomId) == null) {
-        return errorResponse(ErrorCodes.roomNotFound);
-      }
-      final now = _clock();
-      var view = (await loadRoomView(tx, roomId))!;
-      if (await closeExpiredRound(
+      final opened = await openRoomView(
         tx,
-        view,
-        now: now,
+        roomId,
+        clock: _clock,
         roundLength: roundLength,
-      )) {
-        view = (await loadRoomView(tx, roomId))!;
-      }
-      return action(tx, view, now);
+      );
+      if (opened == null) return errorResponse(ErrorCodes.roomNotFound);
+      return action(tx, opened.view, opened.now);
     });
   }
 
@@ -408,19 +402,14 @@ final class RoomRoutes {
         );
         if (saved != null) return _replay(saved, requestHash);
       }
-      if (await lockRoom(tx, roomId) == null) {
-        return errorResponse(ErrorCodes.roomNotFound);
-      }
-      var view = (await loadRoomView(tx, roomId))!;
-      if (await closeExpiredRound(
+      final opened = await openRoomView(
         tx,
-        view,
-        now: now,
+        roomId,
+        clock: () => now,
         roundLength: roundLength,
-      )) {
-        view = (await loadRoomView(tx, roomId))!;
-      }
-      final outcome = await action(tx, view, now);
+      );
+      if (opened == null) return errorResponse(ErrorCodes.roomNotFound);
+      final outcome = await action(tx, opened.view, now);
       if (key != null) {
         await saveIdempotency(
           tx,

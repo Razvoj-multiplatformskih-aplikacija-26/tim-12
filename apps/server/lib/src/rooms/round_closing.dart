@@ -16,6 +16,26 @@ import 'package:radioroom_domain/radioroom_domain.dart';
 
 import 'room_store.dart';
 
+/// Ulaz u sobu za svaku transakciju: zakljucava je, zatvara isteklu rundu i
+/// vraca svez snimak i trenutak za koji vazi; `null` kad soba ne postoji.
+///
+/// [clock] se cita tek posle zakljucavanja: zahtev koji je cekao drugi upis
+/// inace bi rundu cenio po zastarelom vremenu.
+Future<({RoomView view, DateTime now})?> openRoomView(
+  Session tx,
+  RoomId roomId, {
+  required DateTime Function() clock,
+  required Duration roundLength,
+}) async {
+  if (await lockRoom(tx, roomId) == null) return null;
+  final now = clock();
+  var view = (await loadRoomView(tx, roomId))!;
+  if (await closeExpiredRound(tx, view, now: now, roundLength: roundLength)) {
+    view = (await loadRoomView(tx, roomId))!;
+  }
+  return (view: view, now: now);
+}
+
 /// Zatvara rundu iz [view] ako je istekla i soba je otvorena, i otvara
 /// sledecu od [now] u trajanju [roundLength]. Vraca da li je zatvarala.
 /// Pozivalac drzi zakljucavanje sobe ([lockRoom]).

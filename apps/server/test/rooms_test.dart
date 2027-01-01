@@ -60,7 +60,8 @@ void main() {
       expect(endsAt.isAfter(startsAt), isTrue);
 
       final proposals = body['proposals'] as List;
-      expect(proposals, hasLength(12));
+      // 12 iz demoa i 12 ranije pustenih (istorija za top listu).
+      expect(proposals, hasLength(24));
       expect(proposals.map((p) => p['status']).toSet(), {
         'proposed',
         'in_voting',

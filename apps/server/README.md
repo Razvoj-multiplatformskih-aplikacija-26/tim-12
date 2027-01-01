@@ -43,11 +43,11 @@ Lozinka za sve naloge: `demo1234`
 | `mila` | host | mobilna | host soba r2 i r4 |
 | `moderator` | moderator | backoffice | sme i u mobilnu (vidi sobu kao slušalac) |
 
-Sobe: `r1` otvorena (12 predloga u svih 6 stanja, tekuća runda), `r2` otvorena i prazna, `r3` pauzirana, `r4` zatvorena. Vremena su relativna u odnosu na podizanje servera: runda u `r1` ističe 8 minuta posle podizanja (posle toga server sam zatvara rundu i otvara sledeću, vidi „Sobe i glasanje“), a „Bohemian Rhapsody“ je puštena 20 minuta pre podizanja.
+Sobe: `r1` otvorena (12 predloga u svih 6 stanja, tekuća runda i 12 ranije puštenih pesama za top listu), `r2` otvorena i prazna, `r3` pauzirana, `r4` zatvorena. Vremena su relativna u odnosu na podizanje servera: runda u `r1` ističe 8 minuta posle podizanja (posle toga server sam zatvara rundu i otvara sledeću, vidi „Sobe i glasanje“), a „Bohemian Rhapsody“ je puštena 20 minuta pre podizanja.
 
 ## Prijava
 
-Bez prijave rade samo `GET /health` i `POST /auth/login`; svaka druga ruta traži zaglavlje `Authorization: Bearer <token>`. Server prijavu proverava pri svakom pozivu i zna ko poziva samo iz nje — identitet iz tela zahteva ne čita.
+Bez prijave rade samo `GET /health`, `POST /auth/login` i javni sadržaj pod `/public/` (vidi „Javni sadržaj“); svaka druga ruta traži zaglavlje `Authorization: Bearer <token>`. Server prijavu proverava pri svakom pozivu i zna ko poziva samo iz nje — identitet iz tela zahteva ne čita.
 
 | Ruta | Telo / odgovor |
 | --- | --- |
@@ -102,6 +102,23 @@ docker compose exec server /app/server nalog-za-brisanje
 
 **Rokovi čuvanja.** Pri pokretanju i na svaki sat server briše prijave istekle pre više od 7 dana i ključeve idempotencije starije od 24 sata (`lib/src/db/purge.dart`). Istekla prijava se čuva tih 7 dana da bi korisnik koji se vrati dobio `session_expired`.
 
+## Javni sadržaj (KT4)
+
+Rute za javni veb rade bez prijave i samo čitaju. Odgovori imaju svoje DTO-e (`packages/contract/lib/src/public_dto.dart`) bez ijednog podatka o korisnicima: nema domaćina, predlagača ni glasača, glasovi su samo zbir. Pesma nosi naslov, izvođača i album; linkove i omote unose korisnici, pa se ne objavljuju. Uklonjeni, odbijeni i predlozi koji čekaju rundu se ne prikazuju.
+
+| Ruta | Odgovor |
+| --- | --- |
+| `GET /public/rooms` | `200 {"rooms": [{"id", "name", "status"}]}` — sve sobe, i zatvorene |
+| `GET /public/rooms/:id` | `200 {"room", "votingEndsAt"?, "voting": [{"song", "votes"}], "upNext": [song], "recentlyPlayed": [{"song", "playedAt"}]}` — vodeća pesma je prva; `votingEndsAt` postoji samo u otvorenoj sobi; najviše 10 poslednjih puštenih |
+| `GET /public/rooms/:id/top-songs?period=…` | `period` je `day` (24 sata), `week` (7 dana) ili `all` → `200 {"songs": [{"song", "plays", "lastPlayedAt"}]}`, najviše 10; drugačiji `period` je `400 bad_request` |
+
+Nepostojeća soba je `404 room_not_found`. Poredak top liste je pravilo domena (`topSongs` u `packages/domain`): broj puštanja, pa skorije puštena.
+
+```sh
+curl -s localhost:8080/public/rooms
+curl -s 'localhost:8080/public/rooms/r1/top-songs?period=week'
+```
+
 ## Sobe i glasanje
 
 Sve rute traže prijavu. Predlagač i glasač su uvek korisnik iz prijave — `proposedBy` ili `voterId` u telu se ne čitaju. Pre upisa server proverava ista domenska pravila kao Bloc na klijentu (`packages/domain`), istim redom, i odbija poziv mimo aplikacije istim kodom greške.
@@ -118,7 +135,7 @@ Sve rute traže prijavu. Predlagač i glasač su uvek korisnik iz prijave — `p
 | `POST /rooms/:id/proposals/:pid/played` | samo host te sobe; pobednik (`winner`) → `200` predlog u stanju `played`, sa `playedAt` po satu servera |
 | `POST /rooms/:id/close` | samo moderator; otvorena ili pauzirana soba → `200` soba u stanju `closed` |
 
-**Ko šta vidi i menja.** Svaki prijavljeni korisnik (svaka uloga) vidi isti snimak sobe, i glasove sa `voterId` (neproziran ID, bez imena), jer klijent nad istim podacima pokreće ista domenska pravila. Bez prijave nema sadržaja. Tuđ zapis menja samo moderator: uklanja bilo čiji predlog dok nije završen (ne pušten, odbijen ili već uklonjen) i zatvara sobu; slušalac i host povlače samo svoj predlog dok čeka ishod, a host u svojoj sobi još označava pobednika kao puštenog. Ko sme koju akciju je na jednom mestu u domenu (`permissions.dart`), a akcije su posebne rute (`…/remove`, `…/close`), ne `PATCH {status}` — pravilo je prelaz, klijent ne bira ciljno stanje.
+**Ko šta vidi i menja.** Svaki prijavljeni korisnik (svaka uloga) vidi isti snimak sobe, i glasove sa `voterId` (neproziran ID, bez imena), jer klijent nad istim podacima pokreće ista domenska pravila. Bez prijave se vidi samo javni sadržaj, bez podataka o korisnicima. Tuđ zapis menja samo moderator: uklanja bilo čiji predlog dok nije završen (ne pušten, odbijen ili već uklonjen) i zatvara sobu; slušalac i host povlače samo svoj predlog dok čeka ishod, a host u svojoj sobi još označava pobednika kao puštenog. Ko sme koju akciju je na jednom mestu u domenu (`permissions.dart`), a akcije su posebne rute (`…/remove`, `…/close`), ne `PATCH {status}` — pravilo je prelaz, klijent ne bira ciljno stanje.
 
 Predlog: `{"id", "roomId", "song", "proposedBy", "proposedAt", "status"}`, a pušten i `"playedAt"`. Na mreži su vremena ISO 8601 u UTC, a stanja tekstualni kodovi kao u bazi: predlog `proposed`, `in_voting`, `winner`, `played`, `rejected`, `removed`; soba `open`, `paused`, `closed`.
 

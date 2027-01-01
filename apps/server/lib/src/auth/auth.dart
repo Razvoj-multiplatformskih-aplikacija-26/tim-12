@@ -4,7 +4,7 @@
 // `Authorization: Bearer <token>`, trazi prijavu u bazi i tek tada pusta
 // zahtev dalje. Identitet iz tela zahteva (npr. `userId`) se nikad ne cita.
 //
-// Svaka ruta trazi prijavu, osim onih u [publicPaths] — nova ruta je
+// Svaka ruta trazi prijavu, osim onih iz [isPublicPath] — nova ruta je
 // zasticena sama od sebe, ne moze se zaboraviti.
 import 'package:postgres/postgres.dart'
     show ForeignKeyViolationException, SessionExecutor;
@@ -20,15 +20,20 @@ import 'passwords.dart';
 import 'sessions.dart';
 import 'users.dart';
 
-/// Rute dostupne bez prijave (odluka para: u KT2 bez prijave nema sadrzaja;
-/// javni sadrzaj stize sa javnim vebom u KT4).
-const publicPaths = {'/health', '/auth/login'};
+/// Da li je putanja dostupna bez prijave: provera zivosti, sama prijava i
+/// javni sadrzaj (KT4), koji ceo stoji pod `/public/`.
+///
+/// [path] je putanja koju je ruter PREPOZNAO (`matchedPath`), ne tekst iz
+/// adrese: ruter dekodira i sredjuje putanju, pa `/public/..%2frooms`
+/// pocinje sa `/public/`, a otvara `/rooms`.
+bool isPublicPath(String path) =>
+    path == '/health' || path == '/auth/login' || path.startsWith('/public/');
 
 final _currentUser = ContextProperty<User>('currentUser');
 
 extension CurrentUser on Request {
   /// Korisnik iz prijave koju je server izdao; postoji na svakoj ruti van
-  /// [publicPaths].
+  /// [isPublicPath].
   User get currentUser => _currentUser.get(this);
 }
 
@@ -62,7 +67,7 @@ Middleware requireSession(SessionStore sessions) {
 
 Middleware _checkSession(SessionStore sessions) =>
     (next) => (request) async {
-      if (publicPaths.contains(request.url.path)) return next(request);
+      if (isPublicPath(request.matchedPath.path)) return next(request);
 
       final token = _bearerToken(request);
       if (token == null) return errorResponse(ErrorCodes.unauthenticated);

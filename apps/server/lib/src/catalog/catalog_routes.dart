@@ -1,5 +1,5 @@
 // Pretraga kataloga: `GET /catalog/search?q=…` (trazi prijavu, kao svaka
-// ruta van `publicPaths`).
+// ruta van `isPublicPath`).
 //
 // Server je jedini koji zove spoljni servis; klijent dobija samo pesme ili
 // kod greske. Poziv porta ima rok: spor servis ne sme da drzi klijenta u

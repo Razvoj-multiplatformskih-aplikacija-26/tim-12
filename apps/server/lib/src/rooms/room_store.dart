@@ -79,6 +79,24 @@ Future<RoomView?> loadRoomView(Session db, RoomId roomId) async {
   );
 }
 
+/// Pustene pesme sobe (za top listu), ili `null` kad soba ne postoji.
+Future<List<Proposal>?> loadPlayedProposals(Session db, RoomId roomId) async {
+  final id = {'id': roomId.value};
+  final rooms = await db.execute(
+    Sql.named('SELECT 1 FROM rooms WHERE id = @id'),
+    parameters: id,
+  );
+  if (rooms.isEmpty) return null;
+  final rows = await db.execute(
+    Sql.named(
+      'SELECT $_proposalColumns FROM proposals '
+      "WHERE room_id = @id AND status = 'played'",
+    ),
+    parameters: id,
+  );
+  return rows.map(proposalFromRow).toList();
+}
+
 /// Red sa kolonama sobe u domenski `Room`.
 Room roomFromRow(List<Object?> row) => Room(
   id: RoomId(row[0]! as String),

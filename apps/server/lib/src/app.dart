@@ -12,6 +12,7 @@ import 'catalog/catalog_routes.dart';
 import 'catalog/song_catalog.dart';
 import 'http/cors.dart';
 import 'http/json.dart';
+import 'rooms/public_routes.dart';
 import 'rooms/room_routes.dart';
 
 /// Pravi aplikaciju sa svim rutama servera.
@@ -42,6 +43,7 @@ RelicApp buildApp({
     clock: clock,
   ).mount(routes);
   CatalogRoutes(catalog: catalog, timeout: catalogTimeout).mount(routes);
+  PublicRoutes(db: db, roundLength: roundLength, clock: clock).mount(routes);
   RoomRoutes(db: db, roundLength: roundLength, clock: clock).mount(routes);
 
   return RelicApp()

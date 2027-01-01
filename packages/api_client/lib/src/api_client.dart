@@ -97,6 +97,29 @@ final class ApiClient {
     );
   }
 
+  /// `GET /public/rooms`: sobe za javni veb; radi bez prijave.
+  Future<List<PublicRoomDto>> publicRooms() async =>
+      PublicRoomListResponse.fromJson(await getJson('/public/rooms')).rooms;
+
+  /// `GET /public/rooms/:id`: javna stranica sobe; radi bez prijave.
+  /// Nepostojeca soba je `ServerRejected` sa `room_not_found`.
+  Future<PublicRoomDetailDto> publicRoom(String roomId) async =>
+      PublicRoomDetailDto.fromJson(
+        await getJson('/public/rooms/${Uri.encodeComponent(roomId)}'),
+      );
+
+  /// `GET /public/rooms/:id/top-songs`: najvise pustane pesme sobe u
+  /// periodu [period]; radi bez prijave.
+  Future<List<TopSong>> topSongs(RoomId roomId, TopSongsPeriod period) async {
+    final response = TopSongsResponse.fromJson(
+      await getJson(
+        '/public/rooms/${Uri.encodeComponent(roomId.value)}/top-songs'
+        '?period=${topSongsPeriodToCode(period)}',
+      ),
+    );
+    return [for (final song in response.songs) song.toDomain()];
+  }
+
   /// GET sa JSON telom; baca `ServerRejected` ili genericki `Exception`.
   Future<Map<String, Object?>> getJson(String path) async => _asMap(
     await _send(

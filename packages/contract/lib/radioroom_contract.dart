@@ -8,5 +8,6 @@ library;
 export 'src/api_error.dart';
 export 'src/auth_dto.dart';
 export 'src/proposal_dto.dart';
+export 'src/public_dto.dart';
 export 'src/room_dto.dart';
 export 'src/wire_codes.dart';
