@@ -7,16 +7,7 @@
 // se ne doda prikaz.
 import 'package:flutter/material.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
-
-/// Oznaka stanja na srpskom.
-String statusLabel(ProposalStatus status) => switch (status) {
-  Proposed() => 'Predložena',
-  InVoting() => 'U glasanju',
-  Winner() => 'Pobednik',
-  Played() => 'Puštena',
-  Rejected() => 'Odbijena',
-  Removed() => 'Uklonjena',
-};
+import 'package:radioroom_presentation/radioroom_presentation.dart';
 
 /// Ikonica stanja.
 IconData statusIcon(ProposalStatus status) => switch (status) {
@@ -28,15 +19,8 @@ IconData statusIcon(ProposalStatus status) => switch (status) {
   Removed() => Icons.block,
 };
 
-/// Fiksna boja stanja.
-Color statusColor(ProposalStatus status) => switch (status) {
-  Proposed() => const Color(0xFF0E7490), // tirkizna — ceka
-  InVoting() => const Color(0xFF5B3FD9), // boja brenda — aktivno
-  Winner() => const Color(0xFFD97706), // ćilibar — pobednik
-  Played() => const Color(0xFF16A34A), // zelena — zavrseno uspesno
-  Rejected() => const Color(0xFFDC2626), // crvena — izgubila
-  Removed() => const Color(0xFF6B7280), // siva — uklonjena
-};
+/// Fiksna boja stanja, iz zajednickog izvora boja.
+Color statusColor(ProposalStatus status) => Color(statusColorValue(status));
 
 /// Cip stanja: obojena ikonica i ivica + oznaka.
 class ProposalStatusChip extends StatelessWidget {

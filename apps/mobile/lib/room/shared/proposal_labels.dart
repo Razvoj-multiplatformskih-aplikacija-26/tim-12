@@ -57,8 +57,3 @@ class OwnProposalIcon extends StatelessWidget {
 /// Ko predlaze, iz ugla tekuceg korisnika.
 String proposerLabel(Proposal proposal, UserId currentUser) =>
     proposal.proposedBy == currentUser ? 'Ti' : 'Drugi slušalac';
-
-/// Vreme u obliku HH:mm.
-String clockTime(DateTime at) =>
-    '${at.hour.toString().padLeft(2, '0')}:'
-    '${at.minute.toString().padLeft(2, '0')}';

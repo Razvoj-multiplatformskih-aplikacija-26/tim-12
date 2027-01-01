@@ -27,6 +27,8 @@ jobs:
     env:
       # Testovi nad bazom u CI-ju padaju umesto da se tiho preskoce.
       REQUIRE_DB: "1"
+      # Zona razlicita od UTC: inace test prikaza vremena ne vidi gresku.
+      TZ: Europe/Belgrade
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +57,7 @@ jobs:
       # Zajednicki paketi su cist Dart: isti testovi i u pregledacu.
       - name: Test shared packages in Chrome
         run: |
-          for pkg in domain contract mapping blocs api_client; do
+          for pkg in domain contract mapping presentation blocs api_client; do
             echo "::group::${pkg}"
             (cd "packages/${pkg}" && dart test -p chrome)
             echo "::endgroup::"

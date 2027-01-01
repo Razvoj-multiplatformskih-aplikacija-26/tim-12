@@ -8,6 +8,8 @@ import 'package:radioroom_contract/radioroom_contract.dart';
 import 'package:radioroom_domain/radioroom_domain.dart';
 import 'package:radioroom_mapping/radioroom_mapping.dart';
 
+import 'time_format.dart';
+
 /// Tekst poruke za prekrsaj pravila. Exhaustive switch nad sealed tipom:
 /// novo pravilo u domenu je greska kompajliranja ovde dok se ne doda poruka.
 String ruleMessage(ProposalRuleError error) => switch (error) {
@@ -15,7 +17,7 @@ String ruleMessage(ProposalRuleError error) => switch (error) {
     'Dostignut je limit aktivnih predloga ($activeCount/$limit). '
         'Sačekaj ishod runde.',
   RecentlyPlayedSong(:final song, :final playedAt) =>
-    '„${song.title}“ je puštena u ${_clockTime(playedAt)}. '
+    '„${song.title}“ je puštena u ${clockTime(playedAt)}. '
         'Ista pesma ne može ponovo u roku od sat vremena.',
   InvalidVoteTarget() => 'Za ovaj predlog se trenutno ne glasa.',
   AlreadyVotedInRound() => 'Tvoj glas u ovoj rundi je već zabeležen.',
@@ -99,7 +101,3 @@ String _actionText(UserAction action) => switch (action) {
   UserAction.closeRoom => 'zatvara sobe',
   UserAction.blockUser => 'blokira naloge',
 };
-
-String _clockTime(DateTime at) =>
-    '${at.hour.toString().padLeft(2, '0')}:'
-    '${at.minute.toString().padLeft(2, '0')}';

@@ -20,7 +20,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   # Pravi Dart i Kotlin stranu veze iz `pigeons/media_volume.dart`.
-  pigeon: ^30.0.5
+  pigeon: ^27.3.0
 
 flutter:
   plugin:

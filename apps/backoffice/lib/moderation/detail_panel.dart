@@ -44,7 +44,7 @@ class DetailPanel extends StatelessWidget {
             ProposalStatusChip(proposal.status),
             const SizedBox(height: 12),
             Text('Predložio: ${proposal.proposedBy.value}'),
-            Text('Predložen: ${_formatDateTime(proposal.proposedAt)}'),
+            Text('Predložen: ${dateTimeText(proposal.proposedAt)}'),
             Text('Glasovi: $votes'),
             if (proposal.song.externalLink case final link?)
               Text('Link: $link'),
@@ -85,12 +85,4 @@ class DetailPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Datum i vreme bez `intl` zavisnosti: 31.10.2026 20:05.
-String _formatDateTime(DateTime value) {
-  final local = value.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(local.day)}.${two(local.month)}.${local.year} '
-      '${two(local.hour)}:${two(local.minute)}';
 }
