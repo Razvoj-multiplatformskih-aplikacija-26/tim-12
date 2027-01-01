@@ -16,6 +16,7 @@ void main() {
     expect(await migrate(db, directory: migrations), [
       '001_schema.sql',
       '002_idempotency.sql',
+      '003_account_deletion.sql',
     ]);
     expect(await migrate(db, directory: migrations), isEmpty);
 

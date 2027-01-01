@@ -40,6 +40,19 @@ Future<void> main() async {
     );
   }
 
+  // Rokovi cuvanja (KT4): pri pokretanju i zatim na svaki sat. Neuspelo
+  // ciscenje ne sme da obori server; ponovice se u sledecem krugu.
+  Future<void> purge() async {
+    try {
+      await purgeExpired(db, now: DateTime.now());
+    } on Exception catch (e) {
+      stderr.writeln('Ciscenje isteklih podataka nije uspelo: $e');
+    }
+  }
+
+  await purge();
+  final purgeTimer = Timer.periodic(purgeInterval, (_) => purge());
+
   final app = buildApp(
     db: db,
     sessionTtl: config.sessionTtl,
@@ -63,6 +76,7 @@ Future<void> main() async {
       await s.cancel();
     }
     stdout.writeln('Gasenje servera ($signal)');
+    purgeTimer.cancel();
     await app.close();
     await db.close();
   }

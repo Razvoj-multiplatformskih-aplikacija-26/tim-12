@@ -28,6 +28,10 @@ enum UserAction {
   removeProposal,
   closeRoom,
   blockUser,
+
+  /// Korisnik brise SVOJ nalog (KT4). Moderatorski nalog je sluzbeni: ne
+  /// brise ga onaj ko ga koristi.
+  deleteAccount,
 }
 
 /// Uloge koje smeju [action]. Moderatorske akcije su samo u backoffice-u;
@@ -36,7 +40,8 @@ enum UserAction {
 Set<Role> allowedRoles(UserAction action) => switch (action) {
       UserAction.propose ||
       UserAction.vote ||
-      UserAction.withdrawProposal =>
+      UserAction.withdrawProposal ||
+      UserAction.deleteAccount =>
         const {Role.listener, Role.host},
       UserAction.createRoom || UserAction.markPlayed => const {Role.host},
       UserAction.removeProposal ||
